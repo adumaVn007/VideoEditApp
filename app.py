@@ -15,9 +15,14 @@ last_seen=time.monotonic()
 
 def start(kind,p):
     global job,worker
-    if kind not in ("transcribe","translate","render"):
+    if kind not in ("transcribe","translate","render","outro","instagram"):
         raise ValueError("Tác vụ không xác định.")
-    check(p)
+    if kind=="instagram":
+        if not isinstance(p,dict) or not isinstance(p.get("url"),str) or len(p["url"])>2048:
+            raise ValueError("Link Instagram không hợp lệ.")
+        p={"url":p["url"]}
+    else:
+        check(p)
     with guard:
         if job["busy"]:
             raise ValueError("Một tác vụ khác đang chạy.")
@@ -99,10 +104,17 @@ def api(path,d):
             raise ValueError("Không có phụ đề trong phần được giữ.")
         return dict(content=srt(d))
     if path=="folder":
+        folder=OUTPUT
+        if "album" in d:
+            if not re.fullmatch(r"Instagram-[0-9a-f]{12}",d["album"]):
+                raise ValueError("Tên thư mục không hợp lệ.")
+            folder=OUTPUT/d["album"]
+            if not folder.is_dir():
+                raise ValueError("Không tìm thấy thư mục ảnh.")
         if os.name=="nt":
-            os.startfile(OUTPUT)
+            os.startfile(folder)
         else:
-            subprocess.Popen(["open" if sys.platform=="darwin" else "xdg-open",str(OUTPUT)])
+            subprocess.Popen(["open" if sys.platform=="darwin" else "xdg-open",str(folder)])
         return {}
     if path=="start":
         return start(d["kind"],d["p"])

@@ -142,5 +142,85 @@ class Tests(unittest.TestCase):
             self.assertEqual(media.translate(self.p)["translations"],["Xin chao"]*3)
         self.assertEqual(fake.open.call_args.args[0].full_url,"http://127.0.0.1:11434/api/generate")
 
+
+    def test_outro_and_export(self):
+        import social
+        video=media.ROOT/"card.mp4"
+        subprocess.run([self.ff,"-v","error","-i",self.source,"-vf",
+            "drawbox=color=black:t=fill:enable='gte(t,8)',drawbox=x=120:y=84:w=80:h=12:color=white:t=fill:enable='gte(t,8)'",
+            "-c:v","libx264","-c:a","copy",video],check=True)
+        p=dict(self.p,**self.post("video",video.read_bytes()))
+        p["cues"].append(dict(a=8100,b=9200,src="End card"))
+        state=self.post("start",dict(kind="outro",p=p))
+        for _ in range(200):
+            if not state["busy"]:
+                break
+            time.sleep(.05)
+            state=self.post("status",dict(id=state["id"]))
+        self.assertEqual(state.get("value"),dict(cut=8000),state)
+        self.assertEqual(social.suggest_end(self.p),dict(cut=None))
+        p["clips"][-1][1]=state["value"]["cut"]
+        saved=self.post("save",p)["projects"][0]
+        loaded=self.post("open",saved)
+        self.assertNotIn("End card",self.post("srt",loaded)["content"])
+        with tempfile.TemporaryDirectory(dir=media.ROOT) as folder:
+            result=media.render(loaded,Path(folder))
+        self.assertEqual(result["duration"],6000)
+        self.assertTrue(result["audio"])
+        raw=subprocess.check_output([self.ff,"-v","error","-i",media.OUTPUT/result["file"],
+            "-vf","scale=48:48","-pix_fmt","gray","-f","rawvideo","-"])
+        self.assertEqual(len(raw),180*2304)
+        self.assertGreater(sum(raw[-2304:])/2304,60)
+        self.assertEqual(media.media_file(p["id"]).read_bytes(),video.read_bytes())
+
+    def test_instagram_album(self):
+        import social
+        base="https://scontent.cdninstagram.com/"
+        def poster(w,h):
+            return subprocess.check_output([self.ff,"-v","error","-f","lavfi","-i",
+                f"testsrc2=size={w}x{h}:rate=1:duration=1","-frames:v","1","-c:v","mjpeg","-f","image2pipe","-"])
+        small,large=poster(100,100),poster(1440,1800)
+        album={"code":"Example","carousel_media":[
+            {"image_versions2":{"candidates":[{"width":100,"height":100,"url":base+"small"},
+                                             {"width":1440,"height":1800,"url":base+"large"}]}},
+            {"media_type":2,"display_url":base+"video"},
+            {"display_resources":[{"src":base+"broken","config_width":500,"config_height":500},
+                                  {"src":base+"small","config_width":100,"config_height":100}]}
+        ]}
+        page=('<script type="application/json">'+json.dumps([album,{"code":"Other","display_url":base+"other"}])+'</script>').encode()
+        def fake(url,image=False):
+            if image:
+                return {base+"small":small,base+"large":large,base+"broken":b"not image"}[url]
+            self.assertEqual(url,"https://www.instagram.com/p/Example/")
+            return page
+        with patch.object(social,"fetch",side_effect=fake),tempfile.TemporaryDirectory(dir=media.ROOT) as folder:
+            out=social.download_photos("https://instagram.com/p/Example/?igsh=discard",Path(folder))
+        self.assertEqual(out["failed"],0)
+        self.assertEqual([r["width"] for r in out["photos"]],[1440,100])
+        for item,raw in zip(out["photos"],[large,small]):
+            self.assertEqual((media.OUTPUT/out["folder"]/item["file"]).read_bytes(),raw)
+
+    def test_instagram_public_metadata_and_validation(self):
+        import social
+        page=b'<meta content="https://scontent.fbcdn.net/a?a=1&amp;b=2" property="og:image">'
+        url="https://www.instagram.com/p/Example/"
+        with patch.object(social,"fetch",side_effect=[page,b""]):
+            self.assertEqual(social.photo_groups(url),{1:{"https://scontent.fbcdn.net/a?a=1&b=2":0}})
+        with patch.object(social,"fetch",return_value=b"<html>Login</html>"):
+            with self.assertRaises(ValueError):
+                social.photo_groups(url)
+        for bad in ["http://instagram.com/p/Test","https://instagram.com.evil.com/p/Test",
+                    "https://127.0.0.1/p/Test","https://instagram.com@evil.com/p/Test",
+                    "https://instagram.com:8000/p/Test","https://instagram.com/accounts/login/"]:
+            with self.assertRaises(ValueError):
+                social.photo_groups(bad)
+        for bad in ["file:///a.jpg","http://a.fbcdn.net/a","https://a.fbcdn.net.evil.com/a",
+                    "https://localhost/b","https://x@a.fbcdn.net/"]:
+            self.assertFalse(social.valid_url(bad,True))
+        with self.assertRaises(ValueError):
+            social.verify_image(b"<html>")
+        with self.assertRaises(HTTPError):
+            self.post("folder",dict(album="../Media"))
+
 if __name__=="__main__":
     unittest.main()

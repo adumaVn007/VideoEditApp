@@ -1,4 +1,4 @@
-# VideoEditApp · 0.1 cho Windows x64
+# VideoEditApp · 0.2 cho Windows x64
 
 Dựng một video theo từng đoạn, dịch lời thoại, lồng tiếng và theo dõi video cùng chủ đề. Ứng dụng chạy bằng Python trên máy và mở cửa sổ Microsoft Edge ở chế độ ứng dụng. Nếu không tìm thấy Edge, chương trình mở trình duyệt mặc định.
 
@@ -9,6 +9,23 @@ Dựng một video theo từng đoạn, dịch lời thoại, lồng tiếng và
 3. Giữ cửa sổ dòng lệnh mở khi dựng. Nếu giao diện chưa hiện, dùng đường dẫn 127.0.0.1 được in trong cửa sổ này. Máy chủ chỉ lắng nghe trên máy hiện tại. Sau khi đóng giao diện khoảng 5 phút và không còn tác vụ, máy chủ tự tắt. Có thể bấm Ctrl+C sau khi lưu.
 4. Muốn bật nhận diện, dịch và đọc AI, chạy thêm **SETUP-AI.cmd**. Lệnh cài faster-whisper và Piper trong môi trường riêng, cài Ollama qua WinGet nếu thiếu và tải Qwen3 1.7B. Cần Internet và vài GB dung lượng trống. Lần nhận diện và lồng tiếng đầu sẽ tải thêm mô hình tương ứng. Nếu cài Ollama thất bại, mở [trang Windows của Ollama](https://ollama.com/download/windows), cài ứng dụng, mở lại rồi chạy lại SETUP-AI.cmd. Nếu thư viện AI báo lỗi DLL, kiểm tra Microsoft Visual C++ Redistributable x64. Các công cụ thủ công vẫn dùng được khi chưa cài AI.
 5. Mở **Video hot**, nhập chủ đề hoặc dùng **Gợi ý từ video**, kiểm tra từ khóa, chọn nguồn và bấm **Tìm và theo dõi**. Có thể dùng **ENABLE-6H.cmd** sau bước 2 để chạy khi đóng giao diện.
+
+## Cắt đuôi TikTok
+
+1. Mở **Tư liệu → Nhập video** và chọn tệp TikTok đã lưu trên PC. Chọn **Cắt đuôi TikTok**.
+2. Ứng dụng kiểm tra tối đa 6,5 giây cuối của đoạn cuối cùng để tìm cảnh chuyển sang nền tối có chi tiết sáng ở giữa. Đây là gợi ý, cảnh tối bình thường cũng có thể bị nhận nhầm. Nếu không có gợi ý, đặt mốc bằng thanh trượt hoặc nhập giây trong phạm vi 10 giây cuối của bản dựng.
+3. So sánh **Giữ lại** với **Bỏ từ đây**. Chọn **Cắt đuôi** khi đã thấy ranh giới mong muốn. Đóng cửa sổ để bỏ qua. **Ctrl+Z** hoàn tác, **Ctrl+Y** làm lại. Có thể cắt qua nhiều đoạn đã tách.
+4. Kiểm tra câu thoại cuối, lưu dự án và chọn **Xuất video**. Thao tác chỉ cắt màn hình kết, giữ nguyên tệp nguồn và không xóa logo chèn trên nội dung. Nếu đường cắt đi qua một câu, hãy sửa lại lời hoặc bản thu cho khớp.
+
+## Tải ảnh Instagram
+
+1. Chọn **Tư liệu → Tải ảnh Instagram**. Có thể thực hiện khi chưa nhập video.
+2. Dán link bài ảnh công khai dạng https://www.instagram.com/p/…/ rồi chọn **Tải ảnh**. Link chia sẻ cần chuyển hướng trực tiếp tới bài ảnh. Với link ảnh trực tiếp từ CDN Instagram, ứng dụng lưu đúng phiên bản trong link đó.
+3. Chọn **Mở thư mục ảnh**. Mỗi lần tải tạo thư mục riêng trong Exports, có tên tệp chứa số thứ tự và kích thước thật. Ảnh được lưu nguyên byte, không phóng to hoặc nén lại. Ảnh tải về nằm ngoài timeline.
+
+Ứng dụng đọc trang công khai và thông tin ảnh Instagram cung cấp, chọn bản có nhiều điểm ảnh nhất tìm được cho từng ảnh. Hỗ trợ JPEG, PNG và WebP tối đa 32 MiB mỗi ảnh. Với album, chỉ lấy các ảnh tìm thấy trong dữ liệu công khai, bỏ qua phần tử video đã nhận diện. Nếu trang chỉ trả ảnh bìa thì có thể chỉ tải được ảnh bìa. Chất lượng phụ thuộc vào phiên bản Instagram cho phép truy cập. Không bảo đảm bằng tệp gốc trên máy người đăng.
+
+Yêu cầu mạng chỉ gửi đến Instagram và CDN của Meta cho chức năng này. Không dùng cookie tài khoản, không lưu link trong dự án, không gửi video đang dựng. Nếu bài riêng tư, cần đăng nhập, bị giới hạn truy cập hoặc link hết hạn, hãy thử lại với link bài công khai hợp lệ. Chỉ dùng nội dung bạn có quyền sử dụng.
 
 ## Quy trình dựng
 
@@ -31,7 +48,7 @@ Dựng một video theo từng đoạn, dịch lời thoại, lồng tiếng và
 
 ## GitHub
 
-Chỉ chạy **CREATE-GITHUB.cmd** nếu kho chưa được tạo và muốn đưa mã nguồn lên GitHub. Tệp lệnh dùng Git và GitHub CLI, có thể cài qua WinGet. Đăng nhập đúng tài khoản adumaVn007 bằng trình duyệt. Lệnh khởi tạo Git và đẩy danh sách tệp nguồn xác định vào kho riêng tư adumaVn007/VideoEditApp. Không thêm .venv, API key, mô hình, video hoặc các bản dựng. Nếu thư mục đã có .git, lệnh dừng để tránh thay đổi kho có sẵn. Với lần tạo gián đoạn, kiểm tra trạng thái trên GitHub trước khi thử lại. Không gửi thông tin đăng nhập trong chat.
+Kho [adumaVn007/VideoEditApp](https://github.com/adumaVn007/VideoEditApp) đã được tạo và công khai. Không cần chạy CREATE-GITHUB.cmd. Khi nâng cấp từ v0.1, giải nén sang thư mục mới và chạy START.cmd. Giữ nguyên thư mục dữ liệu. Nếu đã bật lịch nền, chạy DISABLE-6H.cmd ở thư mục cũ trước khi bật lại ở thư mục mới.
 
 ## Kiểm tra kỹ thuật
 

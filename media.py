@@ -264,6 +264,9 @@ def render(p,folder):
     return dict(file=name,**result)
 
 def run(kind,p,folder):
+    if kind in ("instagram","outro"):
+        from social import download_photos, suggest_end
+        return download_photos(p["url"],folder) if kind=="instagram" else suggest_end(p)
     check(p)
     if kind=="render":
         return render(p,folder)

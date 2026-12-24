@@ -39,7 +39,7 @@ if ($Mode -eq "github"){
     if ($LASTEXITCODE -ne 0 -or $login -ne "adumaVn007") {throw "Please sign in to GitHub as adumaVn007 first."}
     if (Test-Path -LiteralPath ".git") {throw "A local Git repository already exists. Verify its remote before publishing."}
     Run-Checked git.exe @("init","-b","main")
-    $files=@("app.py","trends.py","media.py","setup.ps1","README.md",".gitignore","requirements-ai.txt","test_app.py","ui/index.html","ui/style.css","ui/app.js","ui/mark.svg","START.cmd","SETUP-AI.cmd","ENABLE-6H.cmd","DISABLE-6H.cmd","CREATE-GITHUB.cmd")
+    $files=@("app.py","social.py","trends.py","media.py","setup.ps1","README.md",".gitignore","requirements-ai.txt","test_app.py","ui/index.html","ui/style.css","ui/app.js","ui/mark.svg","START.cmd","SETUP-AI.cmd","ENABLE-6H.cmd","DISABLE-6H.cmd","CREATE-GITHUB.cmd")
     Run-Checked git.exe (@("add","--")+$files)
     Run-Checked git.exe @("-c","user.name=VideoEditApp","-c","user.email=videoeditapp@localhost","commit","-m","Initial Windows video editor")
     Run-Checked gh.exe @("auth","setup-git","--hostname","github.com")
