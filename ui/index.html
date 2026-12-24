@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VideoEditApp</title><link rel="icon" href="mark.svg"><link rel="stylesheet" href="style.css"></head>
+<body>
+<header><div class="brand"><img src="mark.svg">VideoEditApp</div><span class="vline"></span><input id="title" maxlength="90" aria-label="Tên dự án" placeholder="Dự án chưa đặt tên"><span class="grow"></span><button id="help" data-i="help" title="Hướng dẫn"></button><button id="open" data-i="folder">Mở dự án</button><button id="save" data-i="save" class="need">Lưu</button><button class="accent need" id="export" data-i="export">Xuất video</button></header>
+<main>
+<aside class="left">
+<nav><button id="libraryTab" class="on" data-i="film">Tư liệu</button><button id="trendTab" data-i="trend">Video hot</button></nav>
+<section id="library">
+<button class="upload" id="pick"><span data-i="import"></span><b>Nhập video</b><small>Chọn tệp hoặc kéo thả vào đây</small></button>
+<input type="file" hidden id="file" accept="video/*,.mkv,.mov">
+<div class="row"><h3>Trong dự án</h3><span id="total" class="count">0</span></div>
+<div id="asset"></div>
+<div class="grow"></div>
+<div class="local"><span data-i="shield"></span><div><b>Xử lý trên máy</b><small>Bản gốc luôn được giữ nguyên.</small></div></div>
+</section>
+<section hidden id="trends">
+<h3>Theo dõi chủ đề</h3>
+<select id="provider"><option value="peer">PeerTube · không cần khóa</option><option value="youtube">YouTube · khu vực Việt Nam</option></select>
+<input id="query" type="search" maxlength="100" placeholder="Ví dụ: bàn phím cơ">
+<button id="suggest" class="link need" data-i="spark">Gợi ý từ video</button>
+<button id="search" class="accent" data-i="search">Tìm và theo dõi</button>
+<small>Gửi từ khóa tới nguồn đã chọn. Xếp theo lượt xem của video đăng 7 ngày qua.</small>
+<div id="schedule"></div><div id="results"></div>
+</section></aside>
+<article>
+<div class="bar"><span class="row" data-i="screen">Xem trước</span><span class="grow"></span><span id="resolution">Chưa có video</span><button id="full" class="need" data-i="full" title="Toàn màn hình"></button></div>
+<div class="screen" id="screen">
+<div id="splash">
+<svg class="scene" viewBox="0 0 760 424" preserveAspectRatio="xMidYMid slice">
+<defs>
+<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#24223e"/><stop offset=".44" stop-color="#8f5069"/><stop offset=".74" stop-color="#fa8362"/><stop offset="1" stop-color="#ffc280"/></linearGradient>
+<linearGradient id="water" x2="0" y2="1"><stop stop-color="#f89578"/><stop offset=".38" stop-color="#8a5468"/><stop offset="1" stop-color="#261f38"/></linearGradient>
+<linearGradient id="shade" x2="0" y2="1"><stop stop-color="#0c0d15" stop-opacity="0"/><stop offset="1" stop-color="#0c0d15" stop-opacity=".94"/></linearGradient>
+<linearGradient id="sun" x2="0" y2="1"><stop stop-color="#fff5c6"/><stop offset="1" stop-color="#ffa35e"/></linearGradient>
+<radialGradient id="halo"><stop stop-color="#ffa462" stop-opacity=".68"/><stop offset="1" stop-color="#ff8355" stop-opacity="0"/></radialGradient>
+<filter id="texture"><feTurbulence type="fractalNoise" baseFrequency=".74" numOctaves="3" stitchTiles="stitch"/></filter>
+</defs>
+<rect width="760" height="242" fill="url(#sky)"/><circle cx="384" cy="174" r="213" fill="url(#halo)"/><circle cx="384" cy="174" r="76" fill="url(#sun)"/>
+<path fill="#ffd6ad" opacity=".5" d="M109 112l136-3 41 3zm69 6 71-2 42 2zm230 31 136-5 86 5zm63-8 54-2 42 2zm-210 30 127-3 18 3z"/>
+<path fill="#b75f63" d="M0 92l125 43 46 39 44-14 74 32 38-12 51 28 51-27 44 5 91-53 43 18 153-72v161H0"/>
+<path fill="#794359" d="M0 103l90 57 41 29 60-11 37 22 47-6 95 43 68-24 90-24 44-30 43 7 112-62 33 12v128H0"/>
+<path fill="#482f48" d="M0 134l75 40 68 22 43-5 38 22 86 28H0m760-119-41 22-33 4-67 46-35 6-45 24-86 18h307"/>
+<rect y="240" width="760" height="184" fill="url(#water)"/>
+<path fill="#ffd695" opacity=".84" d="M325 241h126l-69 3-52-1zm20 6 72-1 34 2-91 1zm-8 7 96-2-28 4zm35 6 61-1-23 2zm-14 5 73-1-27 4zm-20 8 77-2-18 3zm18 4 85-1-49 4zm-6 11 58-4-19 5zm39 5 49-2-27 3zm-54 4 72-1-39 3zm24 10 75-3-26 5z"/>
+<path fill="#2b2239" d="M0 179l90 34 33 3 71 22 64 4-145 11 100 7-213 25zm760-24-102 58-65 21-65 8 117 10-76 7 191 18z"/>
+<path fill="#191829" d="M0 191l85 41 31 24 40 16 130 34 33 7-177 23 618 88H0m760-211-60 27-27 27-51 10-60 27-77 14 275 35"/>
+<g fill="none" stroke="#302335" stroke-width="2"><path d="M455 88q7-2 12 3 4-7 12-7m12-14q5-2 8 2 3-5 8-4m-67 39q4-1 7 2 2-5 8-5"/></g>
+<rect width="760" height="424" filter="url(#texture)" opacity=".085"/><rect y="205" width="760" height="219" fill="url(#shade)"/></svg>
+<div class="start"><strong>Bắt đầu bản dựng</strong><span>Nhập video để cắt, dịch và lồng tiếng.</span><button id="add" data-i="plus">Chọn video</button></div>
+</div>
+<video id="video" playsinline hidden></video><div id="caption" hidden></div>
+</div>
+<div class="transport"><span id="clock">00:00.000</span><span class="muted" id="duration"> / 00:00.000</span><span class="grow"></span><button id="prev" class="need" data-i="prev" title="Lùi 1 giây"></button><button id="play" class="need" data-i="play" title="Phát / Dừng (Space)"></button><button id="next" class="need" data-i="next" title="Tiến 1 giây"></button><span class="grow"></span><span id="mode">Bản dựng</span></div>
+</article>
+<aside class="right">
+<nav><button id="subTab" data-i="sub" class="on">Phụ đề</button><button id="voiceTab" data-i="mic">Lồng tiếng</button></nav>
+<section id="subs">
+<div class="row"><h3>Lời thoại</h3><span class="grow"></span><button class="link need" id="importSrt" data-i="import">Nhập SRT</button><input type="file" id="srtfile" accept=".srt" hidden></div>
+<button class="soft need" id="asr" data-i="wave">Nhận diện giọng nói</button>
+<div class="row langs"><span>Tự nhận diện</span><span data-i="arrow"></span><select id="target" class="need"><option value="vi">Tiếng Việt</option><option value="en">Tiếng Anh</option><option value="zh">Tiếng Trung</option><option value="ja">Tiếng Nhật</option><option value="ko">Tiếng Hàn</option><option value="fr">Tiếng Pháp</option><option value="es">Tiếng Tây Ban Nha</option></select></div>
+<button id="translate" class="need" data-i="spark">Dịch phụ đề</button>
+<div class="row"><h3 id="cuesTitle">Danh sách câu</h3><span class="grow"></span><button class="link need" id="newCue" data-i="plus">Thêm câu</button></div>
+<div id="cues"></div>
+</section>
+<section id="voices" hidden>
+<h3>Giọng đọc AI</h3>
+<select id="voice" class="need"><option value="none">Tắt giọng AI</option><option value="vi">Tiếng Việt · VAIS 1000</option><option value="en">Tiếng Anh · Lessac</option></select>
+<small>Đọc bản dịch hoặc lời gốc nếu câu chưa dịch. Giọng AI tải về máy trong lần dùng đầu.</small>
+<h3>Trộn âm thanh</h3>
+<label>Tiếng gốc <output id="originalVal"></output></label><input id="original" type="range" class="need">
+<label>Tiếng lồng <output id="dubVal"></output></label><input id="dub" type="range" class="need">
+<h3>Lồng tiếng thủ công</h3>
+<small>Chọn biểu tượng mic trên từng câu để gắn bản thu. Bản thu riêng được ưu tiên hơn giọng AI.</small>
+<input type="file" id="audiofile" accept="audio/*" hidden>
+<button id="mix" class="accent need" data-i="play">Dựng và nghe bản phối</button>
+<small>Xuất một MP4 mới để xem đúng phụ đề, giọng đọc và âm lượng đã trộn.</small>
+</section></aside>
+</main>
+<footer>
+<div class="tools"><button id="undo" data-i="undo" title="Hoàn tác (Ctrl+Z)"></button><button id="redo" data-i="redo" title="Làm lại (Ctrl+Y)"></button><span class="vline"></span><button id="split" class="need" data-i="split">Tách đoạn</button><button id="remove" class="need" data-i="trash" title="Xóa đoạn được chọn">Xóa đoạn</button><span class="grow"></span><label><input type="checkbox" id="burn" class="need" checked> Gắn phụ đề vào hình</label><button id="download" class="need" data-i="download">Xuất SRT</button></div>
+<div id="tracks"><div class="names"><span data-i="time">Thời gian</span><span data-i="film">Video</span><span data-i="sub">Phụ đề</span><span data-i="mic">Lời đọc</span></div><div id="lanes"><div id="ticks"></div><div id="clips"></div><div id="texts"></div><div id="sounds"></div><div id="needle"></div></div></div>
+</footer>
+<div id="toast" hidden role="status"></div>
+<dialog id="modal"><button id="close" data-i="x" title="Đóng"></button><div id="content"></div></dialog>
+<script src="app.js"></script></body></html>
