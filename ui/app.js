@@ -1,6 +1,7 @@
 'use strict'
 const $=id=>document.getElementById(id), el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n}
 const icons={
+  photo:'M6 3h12q3 0 3 3v12q0 3-3 3H6q-3 0-3-3V6q0-3 3-3M12 8a4 4 0 1 0 .01 0M17 7h.2',
   help:'M12 2a10 10 0 1 0 .01 0 M9 9a3 3 0 1 1 4 3q-1 .5-1 2 M12 17v.1',
   folder:'M2 6q0-2 2-2h5l3 3h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2zM3 10h18',
   save:'M4 3h13l4 4v14H3V3zM7 3v6h9V3M7 21v-8h10v8',
@@ -119,7 +120,8 @@ function seek(t){
   const src=sourceTime(clock)
   selected=p.clips.findIndex(([a,b])=>src>=a&&src<b)
   if(selected<0)selected=p.clips.length-1
-  if(v.readyState)v.currentTime=src/1000
+  // The end of a clip is exclusive. Do not show the first removed frame.
+  if(v.readyState)v.currentTime=(clock===timelineLength()?Math.max(p.clips.at(-1)[0],src-1):src)/1000
   tracks();updateClock()
 }
 function updateClock(){
@@ -344,6 +346,16 @@ $('download').onclick=async()=>{
   const a=el('a');a.download=p.title+'.srt';a.href=URL.createObjectURL(new Blob(['\uFEFF',content],{type:'text/plain;charset=utf-8'}));a.click()
   setTimeout(()=>URL.revokeObjectURL(a.href),5000)
 }
+async function perform(kind,data){
+  let state=await api('start',{kind,p:data})
+  while(state.busy){
+    $('progress').textContent=state.status
+    await new Promise(r=>setTimeout(r,350))
+    state=await api('status',{id:state.id})
+  }
+  if(state.error)throw Error(state.error)
+  return state.value
+}
 async function run(kind){
   if(working)return
   if(kind==='transcribe'&&!replaceCues())return
@@ -352,14 +364,7 @@ async function run(kind){
   if(kind==='render'&&p.voice!=='none'&&!p.cues.some(c=>projectTime(c.b)>projectTime(c.a)&&(c.src.trim()||c.dst.trim()||c.audio)))return toast('Hãy thêm lời thoại hoặc tắt giọng AI trước khi xuất.')
   progress({transcribe:'Nhận diện lời thoại',translate:'Dịch phụ đề',render:'Dựng video'}[kind],'Đang khởi động…',()=>api('cancel'))
   try{
-    let state=await api('start',{kind,p})
-    while(state.busy){
-      $('progress').textContent=state.status
-      await new Promise(r=>setTimeout(r,450))
-      state=await api('status',{id:state.id})
-    }
-    if(state.error)throw Error(state.error)
-    const result=state.value
+    const result=await perform(kind,p)
     if(kind==='render'){
       const preview=el('video');preview.controls=true;preview.src='exports/'+result.file
       working=false
@@ -413,6 +418,8 @@ $('help').onclick=()=>{
   const ol=el('ol')
   for(const t of [
     'Nhập một video. Bấm vào timeline để tua. Tách hai đầu đoạn cần bỏ, chọn phần giữa rồi bấm Xóa đoạn. Ctrl+Z để hoàn tác.',
+    'Tư liệu → Cắt đuôi TikTok. So sánh hai khung hình rồi đặt mốc đầu tiên cần bỏ. Chỉ áp dụng cho màn hình kết của video đã nhập.',
+    'Tải ảnh Instagram nhận link bài ảnh công khai /p/… và lưu vào một thư mục mới trong Exports. Không cần mở dự án.',
     'Chạy SETUP-AI.cmd một lần để cài Whisper, Piper và Ollama. Phụ đề nhập SRT dùng mốc video gốc. Có thể tự thêm câu.',
     'Chọn ngôn ngữ rồi dịch. Kiểm tra từng câu và bấm biểu tượng mic để gắn bản thu riêng. Lồng tiếng AI hỗ trợ tiếng Việt và Anh.',
     'Khung dựng phát tiếng gốc. Dùng Dựng và nghe bản phối để kiểm tra đúng giọng đọc, vị trí chữ và âm lượng trong MP4. Mỗi lần tạo một tệp mới.',
@@ -433,3 +440,114 @@ async function init(){
   setInterval(async()=>{try{const status=await api('ping');if(!$('search').disabled)results(status.trends)}catch{toast('Mất kết nối cục bộ. Kiểm tra cửa sổ VideoEditApp.')}},30000)
 }
 init()
+
+function row(...nodes){
+  const box=el('div',undefined,'row')
+  box.append(...nodes)
+  return box
+}
+function instagramForm(value='',error=''){
+  const input=el('input')
+  input.id='postLink';input.type='url';input.maxLength=2048
+  input.placeholder='https://www.instagram.com/p/…'
+  input.setAttribute('aria-label','Link bài ảnh Instagram')
+  input.value=value
+  const message=el('small',error,'warning')
+  message.setAttribute('role','status')
+  const submit=btn('Tải ảnh',async()=>{
+    if(working)return
+    const url=input.value.trim()
+    if(!url){message.textContent='Hãy dán link bài ảnh.';input.focus();return}
+    progress('Tải ảnh Instagram','Đang kết nối…',()=>api('cancel'))
+    try{
+      const data=await perform('instagram',{url})
+      working=false
+      const list=el('div',undefined,'photos')
+      for(const [i,photo] of data.photos.entries()){
+        list.append(row(el('span','Ảnh '+(i+1),'grow'),el('b',photo.width+' × '+photo.height),el('small',photo.file.split('.').at(-1).toUpperCase())))
+      }
+      const open=btn('Mở thư mục ảnh',async()=>{
+        try{await api('folder',{album:data.folder})}
+        catch(e){locationLine.textContent=e.message}
+      },'accent','folder')
+      const locationLine=el('p',info.folder+' / '+data.folder)
+      dialog('Đã lưu '+data.photos.length+' ảnh',list,
+        el('small',data.failed?'Có '+data.failed+' ảnh tải không thành công.':'Chỉ gồm ảnh tìm thấy trên trang công khai.'),
+        locationLine,row(open,btn('Tải bài khác',()=>instagramForm())))
+    }catch(e){working=false;instagramForm(url,e.message)}
+  },'accent','download')
+  input.onkeydown=e=>{if(e.key==='Enter')submit.click()}
+  dialog('Tải ảnh Instagram',el('p','Dán link bài ảnh công khai hoặc link trực tiếp đến ảnh trên CDN Instagram. Ứng dụng chọn độ phân giải cao nhất tìm được cho từng ảnh và lưu nguyên tệp.'),
+    row(input,submit),message,el('small','Chỉ tải ảnh bạn có quyền sử dụng. Link được gửi đến Instagram. Không cần đăng nhập.'))
+  input.focus()
+}
+$('instagram').onclick=()=>{v.pause();instagramForm()}
+
+function trimDialog(suggestion,error=''){
+  const length=timelineLength(), last=p.clips.at(-1), offset=length-last[1]
+  // Slider and numeric input use project milliseconds. Convert only at the cut.
+  const low=Math.max(80,length-10000), high=length-1
+  if(high<low){done();return toast('Video quá ngắn để cắt.')}
+  const initial=suggestion===null?null:suggestion+offset
+  const atCursor=clock>=low&&clock<=high
+  const notice=el('p',initial!==null?'Đã tìm thấy cảnh tối có thể là màn hình kết. Kiểm tra hai khung hình trước khi cắt.':
+    (error||'Chưa nhận ra màn hình kết.')+' Chọn thủ công điểm bắt đầu đoạn logo trong 10 giây cuối.')
+  const samples=el('div',undefined,'samples')
+  function frame(label){
+    const frame=el('figure'), player=el('video')
+    player.muted=true;player.playsInline=true;player.preload='auto';player.src='media/'+p.id
+    player.onerror=()=>{notice.textContent='Không đọc được khung hình. Kiểm tra codec hoặc đặt mốc thủ công.'}
+    frame.append(player,el('figcaption',label));samples.append(frame)
+    return player
+  }
+  const before=frame('Giữ lại'),after=frame('Bỏ từ đây')
+  const slider=el('input'), number=el('input'), report=el('small')
+  slider.type='range';slider.min=low;slider.max=high;slider.step=1
+  slider.setAttribute('aria-label','Điểm cắt trên bản dựng')
+  number.type='number';number.min=low/1000;number.max=high/1000;number.step=.001
+  number.id='cutSeconds';number.setAttribute('aria-label','Điểm cắt (giây)')
+  const apply=btn('Cắt đuôi',()=>{
+    const cut=Number(slider.value)
+    if(apply.disabled||cut<low||cut>high)return
+    let left=cut
+    const clips=[]
+    for(const [a,b] of p.clips){
+      if(left<=0)break
+      clips.push([a,Math.min(b,a+left)])
+      left-=b-a
+    }
+    change(()=>{p.clips=clips;selected=clips.length-1})
+    modal.close();seek(cut)
+    toast('Đã bỏ '+fmt(length-cut)+' ở cuối. Ctrl+Z để hoàn tác.')
+  },'accent','split')
+  apply.id='applyTrim'
+  function show(t,typing=false){
+    apply.disabled=!Number.isInteger(t)||t<low||t>high
+    if(apply.disabled){report.textContent='Chọn từ '+fmt(low)+' đến '+fmt(high)+'.';return}
+    slider.value=t
+    if(!typing)number.value=(t/1000).toFixed(3)
+    before.currentTime=sourceTime(t-1)/1000
+    after.currentTime=sourceTime(Math.min(length-1,t+1))/1000
+    const crosses=p.cues.some(c=>projectTime(c.a)<t&&projectTime(c.b)>t)
+    report.textContent='Giữ '+fmt(t)+'  ·  Bỏ '+fmt(length-t)+(crosses?'  ·  Cắt ngang lời thoại, hãy kiểm tra lại câu cuối.':'')
+  }
+  number.oninput=()=>show(Math.round(number.valueAsNumber*1000),true)
+  number.onchange=()=>{if(!apply.disabled)show(+slider.value)}
+  slider.oninput=()=>show(+slider.value)
+  const jump=delta=>show(Math.max(low,Math.min(high,Number(slider.value)+delta)))
+  const controls=row(btn('− 0,1 s',()=>jump(-100)),number,btn('+ 0,1 s',()=>jump(100)),el('span',undefined,'grow'),apply)
+  dialog('Cắt đuôi TikTok',notice,samples,slider,report,controls)
+  show(initial??(atCursor?clock:Math.max(low,length-2000)))
+}
+$('outro').onclick=async()=>{
+  if(!p||working)return
+  progress('Cắt đuôi TikTok','Đang tìm màn hình kết…',()=>api('cancel'))
+  try{
+    const result=await perform('outro',p)
+    working=false;trimDialog(result.cut)
+  }catch(e){
+    working=false
+    if(e.message.includes('Đã hủy')){done();toast(e.message)}
+    else trimDialog(null,e.message)
+  }
+}

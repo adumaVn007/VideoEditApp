@@ -123,3 +123,15 @@ dialog video{width:100%;max-height:55vh;background:#000}
 .progress{width:100%;accent-color:var(--accent);margin-bottom:12px}
 .drag .screen{outline:3px solid var(--accent)}
 @media(max-height:760px){section{padding:11px;gap:8px}.upload{padding:12px 4px}.start{bottom:6%}.local{padding-top:8px}.empty{padding:8px}.bar,nav{height:43px}}
+#postLink{flex:1}
+#content>small{display:block;margin:12px 0;line-height:1.6}
+#content .warning{color:#ffac91}
+.photos{max-height:38vh;overflow:auto}
+.photos .row{padding:10px;border-bottom:1px solid var(--edge);font-variant-numeric:tabular-nums}
+.photos small{width:55px;text-align:right}
+.samples{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}
+.samples figure{margin:0;min-width:0;background:#131419;border-radius:8px;overflow:hidden}
+.samples video{display:block;object-fit:contain;height:min(33vh,290px)}
+.samples figcaption{text-align:center;font-size:13px;padding:8px;color:#7cdec2}
+.samples figure+figure figcaption{color:#ffa58c}
+#cutSeconds{width:112px;font-variant-numeric:tabular-nums}
