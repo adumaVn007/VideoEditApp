@@ -1,0 +1,45 @@
+# VideoEditApp · 0.1 cho Windows x64
+
+Dựng một video theo từng đoạn, dịch lời thoại, lồng tiếng và theo dõi video cùng chủ đề. Ứng dụng chạy bằng Python trên máy và mở cửa sổ Microsoft Edge ở chế độ ứng dụng. Nếu không tìm thấy Edge, chương trình mở trình duyệt mặc định.
+
+## Bắt đầu
+
+1. Giải nén toàn bộ gói vào thư mục có quyền ghi, ví dụ `D:\VideoEditApp`. Đọc các tệp lệnh trước khi chạy. Nếu Windows đánh dấu tệp tải từ Internet, kiểm tra nguồn và chữ ký phần mềm tải về. Chỉ sau khi xác minh gói, dùng Properties → Unblock của ZIP nếu cần rồi giải nén lại. Giữ nguyên chính sách bảo mật của máy do tổ chức quản lý.
+2. Mở **START.cmd**. Lần đầu cần Internet. Trình khởi chạy tìm Python 3.11 hoặc 3.12 x64, gọi WinGet cài Python 3.12 nếu thiếu, tạo môi trường riêng và tải imageio-ffmpeg nếu máy chưa có FFmpeg. Nếu máy thiếu WinGet, cài Python 3.12 x64 từ [python.org](https://www.python.org/downloads/windows/) kèm pip và chạy lại. Không cần quyền quản trị cho máy chủ cục bộ.
+3. Giữ cửa sổ dòng lệnh mở khi dựng. Nếu giao diện chưa hiện, dùng đường dẫn 127.0.0.1 được in trong cửa sổ này. Máy chủ chỉ lắng nghe trên máy hiện tại. Sau khi đóng giao diện khoảng 5 phút và không còn tác vụ, máy chủ tự tắt. Có thể bấm Ctrl+C sau khi lưu.
+4. Muốn bật nhận diện, dịch và đọc AI, chạy thêm **SETUP-AI.cmd**. Lệnh cài faster-whisper và Piper trong môi trường riêng, cài Ollama qua WinGet nếu thiếu và tải Qwen3 1.7B. Cần Internet và vài GB dung lượng trống. Lần nhận diện và lồng tiếng đầu sẽ tải thêm mô hình tương ứng. Nếu cài Ollama thất bại, mở [trang Windows của Ollama](https://ollama.com/download/windows), cài ứng dụng, mở lại rồi chạy lại SETUP-AI.cmd. Nếu thư viện AI báo lỗi DLL, kiểm tra Microsoft Visual C++ Redistributable x64. Các công cụ thủ công vẫn dùng được khi chưa cài AI.
+5. Mở **Video hot**, nhập chủ đề hoặc dùng **Gợi ý từ video**, kiểm tra từ khóa, chọn nguồn và bấm **Tìm và theo dõi**. Có thể dùng **ENABLE-6H.cmd** sau bước 2 để chạy khi đóng giao diện.
+
+## Quy trình dựng
+
+- Ưu tiên MP4 H.264/AAC. Trình phát phụ thuộc codec của máy. Phiên bản này nhận một video cho mỗi dự án. Nhập video khác sẽ mở bản dựng mới. Lưu trước khi chuyển.
+- Kéo vạch thời gian để tua. Để xóa giây 3 đến trước giây 5, tách tại hai mốc, chọn đoạn giữa, bấm **Xóa đoạn**. Các đoạn sau khép lại. Tách và xóa đầu hoặc cuối để cắt ngắn. Dùng Ctrl+Z, Ctrl+Y để hoàn tác và làm lại, Ctrl+S để lưu. Khi nhập văn bản, phím tắt do ô nhập xử lý.
+- **Phụ đề** → **Nhận diện giọng nói** dùng Whisper base trên CPU. Có thể nhập SRT UTF-8 theo thời gian video gốc hoặc thêm câu tại vạch. Câu không được chồng nhau. Nhận diện lại hoặc nhập SRT thay danh sách câu, có thể hoàn tác.
+- Chọn ngôn ngữ rồi bấm **Dịch phụ đề**. Bản dịch do Qwen chạy tại 127.0.0.1:11434 tạo theo từng câu. Hỗ trợ đích Việt, Anh, Trung, Nhật, Hàn, Pháp, Tây Ban Nha. Rà soát tên riêng, câu ngắn, ngữ cảnh và số liệu trước khi dùng. Sửa lời bên dưới từng câu. Câu chưa dịch dùng lời gốc.
+- **Lồng tiếng** → chọn giọng AI Việt hoặc Anh khớp văn bản. Để dùng bản thu, bấm mic ở câu cần gắn rồi chọn tệp âm thanh. Bấm lại để gỡ. Bản thu được ưu tiên kể cả khi tắt AI. Nếu lời dài hơn khoảng trống, app tăng tốc đọc tối đa 2,5 lần. Khi vượt ngưỡng, sửa câu hoặc mốc. Nếu cắt xuyên câu, phần chữ còn lại vẫn là cả câu, cần sửa hoặc tách thủ công. Hạ tiếng gốc ảnh hưởng toàn bộ âm thanh gốc, kể cả nhạc và tiếng môi trường.
+- Khung dựng phát tiếng gốc với chữ xem nhanh. **Dựng và nghe bản phối** và **Xuất video** cùng tạo MP4 mới và mở chính bản đó trong hộp xem lại. Nên kiểm tra đồng bộ tại điểm cắt, âm lượng, phụ đề và chính tả trước khi đăng. Có thể xuất SRT riêng theo thời gian bản dựng. Bỏ chọn **Gắn phụ đề vào hình** nếu không muốn chữ trên hình.
+- Xuất H.264 SDR 8-bit 4:2:0, thêm tối đa 1 pixel ở cạnh lẻ. AAC 48 kHz khi có tiếng. Dùng luồng hình và tiếng đầu tiên. Với nguồn có tốc độ danh nghĩa và ước lượng giống nhau, giữ tốc độ danh nghĩa, các nguồn khác dùng timestamp VFR. Đây là quy tắc ước lượng. Với HDR, VFR phức tạp hoặc tiếng lệch gốc, cần kiểm tra lại kết quả. Nếu FFmpeg hệ thống thiếu libass hoặc libx264, cài bản đầy đủ có hai thành phần này rồi khởi động lại.
+- Dữ liệu mặc định trong `%USERPROFILE%\VideoEditApp-Data`. **Media** lưu bản sao nguồn theo mã nội dung. **Projects** chứa các bản lưu JSON độc lập. **Exports** chứa MP4. **Voices** chứa mô hình giọng. SRT vào thư mục tải của trình duyệt. Để chuyển máy, sao lưu cả thư mục dữ liệu và cài lại ứng dụng. Thiếu nguồn thì nhập lại đúng tệp ban đầu rồi mở bản lưu cũ. Không tự động lưu, không sửa tệp nguồn. Chỉ xóa bản sao khi đã kiểm tra các dự án liên quan.
+
+## Tìm video liên quan mỗi 6 giờ
+
+- Theo dõi một từ khóa tại một thời điểm. Gợi ý được rút từ từ thường gặp trong lời thoại hoặc tên dự án, có thể sửa trước khi tìm. Chỉ từ khóa và thông số tìm kiếm gửi tới nguồn được chọn. Không tự tải video, không tự đăng lại nội dung.
+- PeerTube dùng Sepia Search, không cần khóa. YouTube dùng YouTube Data API v3, khu vực VN. Muốn dùng YouTube, bật API trong Google Cloud, tạo khóa giới hạn cho API này, đặt biến môi trường người dùng YOUTUBE_API_KEY trong Windows, sau đó khởi động lại ứng dụng. Không đưa khóa vào mã nguồn. Lượt tìm kiếm dùng hạn mức của tài khoản. Kiểm tra giới hạn trước khi dùng.
+- Kết quả là tối đa 20 video theo lượng xem trong số video cùng chủ đề mới đăng 7 ngày gần đây. Đây là cách xếp hạng của ứng dụng. Một số chủ đề trên PeerTube có thể trống. Bấm vào kết quả để mở trang gốc.
+- Khi mở app, máy kiểm tra mốc đến hạn mỗi 30 giây. Chỉ sau 6 giờ từ lần thành công mới tìm tự động lần tiếp theo. Khi có lỗi sẽ giữ kết quả gần nhất tối đa 7 ngày và thử lại sau 15 phút. Bấm tìm thủ công sẽ cập nhật ngay. **Ngừng theo dõi** xóa từ khóa và kết quả.
+- **ENABLE-6H.cmd** đăng ký tác vụ Windows VideoEditApp-6h của người dùng hiện tại. Nó kiểm tra mốc cục bộ mỗi 15 phút và chỉ truy vấn khi đến hạn, nên khi đóng ứng dụng có thể chậm đến 15 phút. Giữ nguyên vị trí thư mục cài. Cần PC bật, đã đăng nhập và có mạng. Sau khi ngủ hoặc tắt máy, app cập nhật bù khi có thể. Chạy **DISABLE-6H.cmd** để gỡ tác vụ nền trước khi di chuyển hoặc xóa ứng dụng. Không có máy chủ đám mây chạy khi PC tắt.
+
+## GitHub
+
+Chỉ chạy **CREATE-GITHUB.cmd** nếu kho chưa được tạo và muốn đưa mã nguồn lên GitHub. Tệp lệnh dùng Git và GitHub CLI, có thể cài qua WinGet. Đăng nhập đúng tài khoản adumaVn007 bằng trình duyệt. Lệnh khởi tạo Git và đẩy danh sách tệp nguồn xác định vào kho riêng tư adumaVn007/VideoEditApp. Không thêm .venv, API key, mô hình, video hoặc các bản dựng. Nếu thư mục đã có .git, lệnh dừng để tránh thay đổi kho có sẵn. Với lần tạo gián đoạn, kiểm tra trạng thái trên GitHub trước khi thử lại. Không gửi thông tin đăng nhập trong chat.
+
+## Kiểm tra kỹ thuật
+
+Chạy `.venv\Scripts\python.exe -m unittest -v` trong thư mục nguồn. Các bài kiểm tra tạo tệp tạm riêng, chạy FFmpeg, kiểm tra khung hình, luồng âm thanh im lặng, nhập và xuất phụ đề, bản lưu, hủy, tệp thiếu và đồng hồ giả lập. Bộ kiểm thử API dùng phản hồi mô phỏng. Bộ thử không tải mô hình và không dùng hạn mức API.
+
+## Phần mềm và mô hình tải riêng
+
+- [imageio-ffmpeg](https://pypi.org/project/imageio-ffmpeg/0.6.0/) dùng giấy phép BSD. [FFmpeg](https://ffmpeg.org/legal.html) có điều kiện LGPL hoặc GPL tùy cấu hình, bản có libx264 thường theo GPL.
+- [faster-whisper](https://github.com/SYSTRAN/faster-whisper) và [Whisper](https://github.com/openai/whisper) theo MIT. [Ollama](https://github.com/ollama/ollama) theo MIT và [Qwen3 1.7B](https://ollama.com/library/qwen3:1.7b) theo Apache 2.0.
+- [Piper](https://github.com/OHF-Voice/piper1-gpl) theo GPLv3. Đọc điều kiện riêng của [VAIS 1000](https://huggingface.co/rhasspy/piper-voices/blob/v1.0.0/vi/vi_VN/vais1000/medium/MODEL_CARD) và [Lessac](https://huggingface.co/rhasspy/piper-voices/blob/v1.0.0/en/en_US/lessac/medium/MODEL_CARD) trước khi sử dụng, đặc biệt với nội dung thương mại. Ghi công theo yêu cầu của nguồn.
+- Gói mã nguồn không kèm các bản nhị phân hoặc trọng số này. Kiểm tra nghĩa vụ giấy phép trước khi phân phối bản tích hợp. Chỉ dùng tư liệu và bản thu có quyền sử dụng.

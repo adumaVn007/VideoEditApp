@@ -1,0 +1,146 @@
+"""Run with python -m unittest -v. Uses an isolated home and no live API calls."""
+import os,tempfile,unittest,time,subprocess,hashlib,threading,json,shutil,sys
+from pathlib import Path
+from unittest.mock import patch
+from urllib.request import Request,urlopen
+from urllib.error import HTTPError
+
+sandbox=tempfile.TemporaryDirectory()
+os.environ["VIDEOEDIT_HOME"]=sandbox.name
+import app,media,trends
+
+class Tests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.http=app.ThreadingHTTPServer(("127.0.0.1",0),app.Handler)
+        cls.http.address="127.0.0.1:"+str(cls.http.server_port)
+        cls.url="http://"+cls.http.address+app.TOKEN
+        threading.Thread(target=cls.http.serve_forever,daemon=True).start()
+        cls.ff=media.ffmpeg()
+        cls.source=media.ROOT/"sample.mp4"
+        subprocess.run([cls.ff,"-loglevel","error","-f","lavfi","-i","testsrc2=size=320x180:rate=30:duration=10",
+            "-f","lavfi","-i","anullsrc=channel_layout=stereo:sample_rate=48000:d=10","-c:a","aac","-c:v","libx264","-crf","12",cls.source],check=True)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.http.shutdown()
+        cls.http.server_close()
+        sandbox.cleanup()
+
+    def post(self,url,data):
+        body=data if isinstance(data,bytes) else json.dumps(data).encode()
+        with urlopen(Request(self.url+url,body,{"X-VideoEdit":"1"}),timeout=30) as r:
+            return json.load(r)
+
+    def setUp(self):
+        data=self.post("video",self.source.read_bytes())
+        self.p=dict(**data,title="Dự án",name="sample.mp4",clips=[[0,3000],[5000,10000]],original=90,dub=100,voice="none",target="vi",burn=False,
+            cues=[dict(a=0,b=1500,src="Hello",dst="Xin chào"),dict(a=3500,b=4500,src="Cut"),dict(a=5000,b=6200,src="Kept")])
+
+    def test_save_load_seek_srt(self):
+        self.assertEqual(self.p["duration"],10000)
+        self.assertTrue(self.p["audio"])
+        result=self.post("save",self.p)
+        key=result["projects"][0]["key"]
+        self.assertEqual(self.post("open",dict(key=key)),dict(self.p,version=1))
+        self.assertNotEqual(key,self.post("save",self.p)["projects"][0]["key"])
+        txt=self.post("srt",self.p)["content"]
+        self.assertIn("00:00:03,000 --> 00:00:04,200",txt)
+        self.assertNotIn("Cut",txt)
+        self.assertIn("Xin chào",txt)
+        with urlopen(Request(self.url+"media/"+self.p["id"],headers={"Range":"bytes=5-35"})) as r:
+            self.assertEqual(r.status,206)
+            self.assertEqual(r.read(),self.source.read_bytes()[5:36])
+        with self.assertRaises(HTTPError):
+            urlopen(self.url+"../app.py")
+        with self.assertRaises(HTTPError):
+            self.post("open",dict(key="../app.py"))
+
+    def test_export(self):
+        result=self.post("start",dict(kind="render",p=self.p))
+        deadline=time.time()+90
+        while result["busy"] and time.time()<deadline:
+            time.sleep(.2)
+            result=self.post("status",dict(id=result["id"]))
+        self.assertIn("value",result,result)
+        file=media.OUTPUT/result["value"]["file"]
+        self.assertTrue(result["value"]["audio"])
+        self.assertEqual(result["value"]["duration"],8000)
+        self.assertEqual(self.p["id"],hashlib.sha256(self.source.read_bytes()).hexdigest())
+        def frames(file):
+            raw=subprocess.check_output([self.ff,"-v","error","-i",file,"-an","-vf","scale=80:45","-pix_fmt","gray","-f","rawvideo","-"])
+            return [raw[i:i+3600] for i in range(0,len(raw),3600)]
+        actual,original=frames(file),frames(self.source)
+        self.assertEqual(len(actual),240)
+        for k in (0,1,88,89,90,91,120,238,239):
+            correct=k if k<90 else k+60
+            def error(j):
+                return sum(abs(a-b) for a,b in zip(actual[k],original[j]))
+            self.assertEqual(min(range(max(0,correct-2),min(300,correct+3)),key=error),correct)
+            self.assertLess(error(correct)/3600,3)
+        if os.getenv("QA_COPY"):
+            shutil.copy(file,os.environ["QA_COPY"])
+
+    def test_burn_and_dub(self):
+        # A silence-only fixture exercises the manual recording path and mixer.
+        audio=media.ROOT/"silence.wav"
+        subprocess.run([self.ff,"-v","error","-i",self.source,"-t","1","-vn",audio],check=True)
+        self.p["cues"][0]["audio"]=self.post("audio",audio.read_bytes())["id"]
+        self.p["burn"]=True
+        with tempfile.TemporaryDirectory(dir=media.ROOT) as folder:
+            out=media.render(self.p,Path(folder))
+        self.assertTrue(out["audio"])
+        self.assertEqual(out["duration"],8000)
+
+    def test_cancel_and_missing(self):
+        p=self.p
+        res=self.post("start",dict(kind="render",p=p))
+        self.post("cancel",{})
+        for _ in range(100):
+            res=self.post("status",dict(id=res["id"]))
+            if not res["busy"]:
+                break
+            time.sleep(.05)
+        self.assertIn("error",res)
+        p["id"]="0"*64
+        saved=self.post("save",p)["projects"][0]
+        self.assertTrue(saved["missing"])
+        with self.assertRaises(HTTPError):
+            self.post("open",saved)
+
+    def test_clock_cache_error(self):
+        trends.CACHE.unlink(missing_ok=True)
+        with patch.object(trends,"search",return_value=[{"title":"a"}]) as fetch:
+            a=trends.update(dict(query="game",provider="peer"),now=200000)
+            self.assertEqual(a["due"],221600)
+            self.assertEqual(trends.update(now=221599),a)
+            self.assertEqual(fetch.call_count,1)
+            trends.update(now=221600)
+            self.assertEqual(fetch.call_count,2)
+            fetch.side_effect=TimeoutError()
+            b=trends.update(now=243200)
+            self.assertTrue(b["error"])
+            self.assertEqual(a["items"],b["items"])
+            self.assertEqual(b["due"],244100)
+            self.assertFalse(trends.update(dict(query="",provider="peer"))["query"])
+
+    def test_search_adapters(self):
+        row=dict(channel={"displayName":"a"},publishedAt="2026-01-01T00:00:00Z",url="https://example.org/a",name="a",views=543)
+        with patch.object(trends,"fetch",return_value={"data":[row,dict(row,url="javascript:alert()"),dict(row,views=999)]}):
+            self.assertEqual([r["views"] for r in trends.search("topic","peer",1767225600)],[999,543])
+        key="abcdefghijk"
+        with patch.dict(os.environ,YOUTUBE_API_KEY="test"),patch.object(trends,"fetch",side_effect=[
+            {"items":[{"id":{"videoId":key},"snippet":{"title":"a","publishedAt":"2026-01-01","channelTitle":"ch"}}]},
+            {"items":[{"id":key,"statistics":{"viewCount":"123"}}]}]):
+            self.assertEqual(trends.search("topic","youtube",1767225600)[0]["views"],123)
+
+    def test_translation_adapter(self):
+        fake=unittest.mock.MagicMock()
+        import io
+        fake.open.return_value.__enter__.side_effect=lambda:io.BytesIO(b'{"response":"Xin chao"}')
+        with patch.object(media,"build_opener",return_value=fake):
+            self.assertEqual(media.translate(self.p)["translations"],["Xin chao"]*3)
+        self.assertEqual(fake.open.call_args.args[0].full_url,"http://127.0.0.1:11434/api/generate")
+
+if __name__=="__main__":
+    unittest.main()
