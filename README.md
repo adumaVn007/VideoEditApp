@@ -2,6 +2,15 @@
 
 Dựng một video theo từng đoạn, dịch lời thoại, lồng tiếng và theo dõi video cùng chủ đề. Ứng dụng chạy bằng Python trên máy và mở cửa sổ Microsoft Edge ở chế độ ứng dụng. Nếu không tìm thấy Edge, chương trình mở trình duyệt mặc định.
 
+## Sử dụng trên web
+
+Mở [VideoEditApp Web](https://adumavn007.github.io/VideoEditApp/) trong Chrome hoặc Edge. GitHub Pages chỉ cung cấp giao diện tĩnh, không chạy Python/FFmpeg hay mô hình AI trên máy chủ.
+
+- Không cần cài đặt: nhập video từ thiết bị, xem trước, tua/tách/xóa đoạn, cắt đuôi thủ công, hoàn tác/làm lại, chỉnh phụ đề, nhập và xuất SRT.
+- Lưu bản dựng và bản sao video bằng IndexedDB, riêng cho trình duyệt và địa chỉ web đang dùng. Không gửi video lên GitHub. Xóa dữ liệu trang hoặc dùng chế độ riêng tư có thể làm mất bản lưu; giữ video nguồn riêng. Bản web không chia sẻ kho dữ liệu với bản PC.
+- Xuất WebM thử nghiệm bằng MediaRecorder (30 fps, tối đa 10 phút, khoảng 4K). Tốc độ theo thời gian thực, giữ tab hiển thị. Đây không phải xuất chính xác từng khung hình: cần xem lại ranh giới cắt, phụ đề và âm thanh; trình duyệt quyết định codec. Để xuất MP4 và xử lý chuyên sâu dùng bản PC.
+- Nhận diện Whisper, dịch Ollama, lồng tiếng Piper/bản thu, nhận diện đuôi TikTok tự động, tải ảnh Instagram và Video hot 6 giờ vẫn cần bản PC. Nút không hỗ trợ bị vô hiệu hóa. Không có máy chủ AI công cộng.
+
 ## Bắt đầu
 
 1. Giải nén toàn bộ gói vào thư mục có quyền ghi, ví dụ `D:\VideoEditApp`. Đọc các tệp lệnh trước khi chạy. Nếu Windows đánh dấu tệp tải từ Internet, kiểm tra nguồn và chữ ký phần mềm tải về. Chỉ sau khi xác minh gói, dùng Properties → Unblock của ZIP nếu cần rồi giải nén lại. Giữ nguyên chính sách bảo mật của máy do tổ chức quản lý.

@@ -155,7 +155,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         try:
             path=self.route() or "index.html"
-            if path in ("index.html","style.css","app.js","mark.svg"):
+            if path in ("index.html","style.css","app.js","browser.js","mark.svg"):
                 file=BASE/"ui"/path
                 typ={"html":"text/html","js":"text/javascript","css":"text/css","svg":"image/svg+xml"}[file.suffix[1:]]+"; charset=utf-8"
             elif path.startswith("media/"):
