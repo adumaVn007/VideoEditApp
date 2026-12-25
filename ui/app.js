@@ -37,6 +37,7 @@ function btn(text,fn,cls='',i='',tip=''){
 const v=$('video'),modal=$('modal'),content=$('content'),copy=structuredClone
 let p=null,historyBack=[],historyNext=[],selected=0,dirty=false,toastTimer,info,thumbnail='',working=false,voiceIndex=0,clock=0
 async function api(path,data={}){
+  if(webMode)return browserStore.api(path,data)
   const r=await fetch(path,{method:'POST',headers:{'X-VideoEdit':'1'},body:data instanceof File?data:JSON.stringify(data)})
   const value=await r.json()
   if(!r.ok)throw Error(value.error||'Lỗi kết nối')
@@ -99,6 +100,7 @@ function buttons(){
   if(p&&!p.audio)$('asr').title='Video không có tiếng'
   $('original').disabled=!p?.audio
   if(p&&!p.audio)$('original').title='Video không có tiếng'
+  if(webMode)for(const id of ['asr','translate','voice','dub','mix','instagram','search','provider','query']){const n=$(id);n.disabled=true;n.title='Chức năng này cần bản PC.'}
 }
 document.querySelectorAll('.need').forEach(n=>n.dataset.tip=n.title)
 function remember(){
@@ -211,10 +213,13 @@ function draw(){
   for(const id of ['original','dub'])$(id+'Val').textContent=$(id).value+'%'
   cues();updateClock()
 }
-function mount(next,saved=false){
+async function mount(next,saved=false){
+  const source=webMode?await browserStore.mediaURL(next.id):'media/'+next.id
+  const old=v.src
   p=next;dirty=!saved;historyNext=[];historyBack=[];clock=selected=0;thumbnail=''
-  $('asset').replaceChildren(el('b',p.name),el('small',fmt(p.duration)+' · '+(p.audio?'Có tiếng':'Không có tiếng')))
-  v.pause();v.src='media/'+p.id
+  $('asset').replaceChildren(el('b',p.name),el('small',fmt(p.duration)+' · '+(webMode?'Âm thanh tùy nguồn':p.audio?'Có tiếng':'Không có tiếng')))
+  v.pause();v.src=source
+  if(webMode&&old.startsWith('blob:'))URL.revokeObjectURL(old)
   v.onloadedmetadata=()=>seek(clock)
   v.onloadeddata=()=>{
     const can=el('canvas',undefined,'thumb')
@@ -233,7 +238,7 @@ async function upload(file){
   progress('Nhập video','Đang sao chép và kiểm tra tệp trên máy…')
   try{
     const meta=await api('video',file)
-    mount({...meta,title:(!p&&$('title').value.trim())||file.name.replace(/\.[^.]+$/,''),name:file.name,clips:[[0,meta.duration]],cues:[],target:'vi',voice:'none',original:100,dub:90,burn:true})
+    await mount({...meta,title:(!p&&$('title').value.trim())||file.name.replace(/\.[^.]+$/,''),name:file.name,clips:[[0,meta.duration]],cues:[],target:'vi',voice:'none',original:100,dub:90,burn:true})
   }finally{done()}
 }
 $('file').onchange=e=>{upload(e.target.files[0]);e.target.value=''}
@@ -243,14 +248,14 @@ window.ondragleave=()=>document.body.classList.remove('drag')
 window.ondrop=e=>{e.preventDefault();document.body.classList.remove('drag');if(!modal.open)upload(e.dataTransfer.files[0])}
 $('title').onchange=()=>{if(p)change(()=>p.title=$('title').value.trim()||p.name)}
 $('save').onclick=async()=>{
-  info.projects=(await api('save',p)).projects;dirty=false;toast('Đã lưu một phiên bản mới trong Projects.')
+  const snapshot=copy(p);info.projects=(await api('save',snapshot)).projects;if(JSON.stringify(p)===JSON.stringify(snapshot))dirty=false;toast(webMode?'Đã lưu một phiên bản trong trình duyệt.':'Đã lưu một phiên bản mới trong Projects.')
 }
 $('open').onclick=async()=>{
   info=await api('info')
   const rows=info.projects.map(x=>{
     const b=btn(x.title,async()=>{
       if(!replaceOK())return
-      try{const next=await api('open',{key:x.key});modal.close();mount(next,true)}
+      try{const next=await api('open',{key:x.key});modal.close();await mount(next,true)}
       catch(e){modal.close();toast(e.message)}
     },'list')
     b.append(el('small',new Date(x.at*1000).toLocaleString('vi-VN')+(x.missing?' · Thiếu video gốc':'')))
@@ -291,11 +296,12 @@ function cues(){
       }
       line.append(t)
     }
-    line.append(btn('',()=>{
+    const mic=btn('',()=>{
       if(c.audio){if(confirm('Gỡ bản thu của câu này?'))change(()=>delete c.audio);return}
       voiceIndex=i;$('audiofile').click()
-    },c.audio?'withaudio':'','mic',c.audio?'Gỡ bản thu':'Gắn tệp thu âm'),
-    btn('',()=>change(()=>p.cues.splice(i,1)),'','x','Xóa câu'))
+    },c.audio?'withaudio':'','mic',c.audio?'Gỡ bản thu':'Gắn tệp thu âm')
+    if(webMode){mic.disabled=true;mic.title='Cần bản PC.'}
+    line.append(mic,btn('',()=>change(()=>p.cues.splice(i,1)),'','x','Xóa câu'))
     card.append(line)
     if(!active)card.append(el('small','Nằm trong đoạn đã xóa'))
     for(const key of ['src','dst']){
@@ -358,6 +364,18 @@ async function perform(kind,data){
 }
 async function run(kind){
   if(working)return
+  if(webMode){
+    if(kind!=='render')return toast('Chức năng này cần bản PC.')
+    if(!p)return
+    progress('Xuất WebM thử nghiệm','Đang chuẩn bị · giữ tab hiển thị…',()=>webCancel?.())
+    try{
+      const blob=await renderBrowser(copy(p),v.src,n=>$('progress').textContent='Đang xuất · '+n+'%')
+      const url=URL.createObjectURL(blob),preview=el('video');preview.controls=true;preview.src=url
+      working=false;dialog('Đã tạo WebM · cần xem lại',preview,el('p','Xuất theo thời gian thực; kiểm tra hình, tiếng và điểm cắt trước khi sử dụng.'),btn('Tải WebM',()=>{const a=el('a');a.href=url;a.download=p.title+'.webm';a.click()},'accent','download'))
+      modal.addEventListener('close',()=>URL.revokeObjectURL(url),{once:true})
+    }catch(e){working=false;dialog('Chưa hoàn tất',el('p',e.message),btn('Quay lại',()=>modal.close()))}
+    return
+  }
   if(kind==='transcribe'&&!replaceCues())return
   if(kind==='render'&&p.voice!=='none'&&p.cues.some(c=>c.dst.trim()&&!c.audio)&&p.voice!==p.target&&!confirm('Ngôn ngữ giọng AI khác ngôn ngữ đích. Vẫn tiếp tục xuất?'))return
   if(kind==='translate'&&p.cues.some(c=>c.dst&&c.src)&&!confirm('Dịch lại và thay bản dịch cũ? Có thể hoàn tác.'))return
@@ -415,6 +433,7 @@ $('suggest').onclick=()=>{
   $('query').focus();toast('Sửa lại gợi ý trước khi tìm. Từ khóa chưa được gửi đi.')
 }
 $('help').onclick=()=>{
+  if(webMode){const link=el('a','Tải bản PC từ GitHub');link.href='https://github.com/adumaVn007/VideoEditApp';link.target='_blank';link.rel='noopener noreferrer';return dialog('Hướng dẫn bản web',el('p','Nhập video từ máy, tua, tách/xóa đoạn, nhập hoặc sửa SRT, lưu và mở dự án trong cùng trình duyệt. Xuất WebM thử nghiệm tối đa 10 phút. Giữ tab hiển thị khi xuất.'),el('p','Dữ liệu chỉ lưu trên trình duyệt; hãy giữ tệp gốc. AI, MP4, lồng tiếng, Instagram và Video hot cần bản PC.'),link)}
   const ol=el('ol')
   for(const t of [
     'Nhập một video. Bấm vào timeline để tua. Tách hai đầu đoạn cần bỏ, chọn phần giữa rồi bấm Xóa đoạn. Ctrl+Z để hoàn tác.',
@@ -436,6 +455,14 @@ window.onkeydown=e=>{
 }
 async function init(){
   draw()
+  if(webMode){
+    $('mode').textContent='Bản web · xử lý tại máy';$('export').textContent='Xuất WebM';$('schedule').textContent='Video hot cần bản PC.'
+    $('mix').nextElementSibling.textContent='Lồng tiếng và xuất MP4 cần bản PC.'
+    $('voice').nextElementSibling.textContent='Giọng AI cần bản PC.'
+    $('audiofile').previousElementSibling.textContent='Gắn bản thu cần bản PC.'
+    $('outro').dataset.tip='Đặt mốc cắt đuôi thủ công';$('outro').title=$('outro').dataset.tip;
+    info=await api('info');return
+  }
   info=await api('info');results(info.trends,true)
   setInterval(async()=>{try{const status=await api('ping');if(!$('search').disabled)results(status.trends)}catch{toast('Mất kết nối cục bộ. Kiểm tra cửa sổ VideoEditApp.')}},30000)
 }
@@ -495,7 +522,7 @@ function trimDialog(suggestion,error=''){
   const samples=el('div',undefined,'samples')
   function frame(label){
     const frame=el('figure'), player=el('video')
-    player.muted=true;player.playsInline=true;player.preload='auto';player.src='media/'+p.id
+    player.muted=true;player.playsInline=true;player.preload='auto';player.src=v.src
     player.onerror=()=>{notice.textContent='Không đọc được khung hình. Kiểm tra codec hoặc đặt mốc thủ công.'}
     frame.append(player,el('figcaption',label));samples.append(frame)
     return player
@@ -541,6 +568,7 @@ function trimDialog(suggestion,error=''){
 }
 $('outro').onclick=async()=>{
   if(!p||working)return
+  if(webMode){v.pause();return trimDialog(null,'Bản web đặt mốc thủ công.')}
   progress('Cắt đuôi TikTok','Đang tìm màn hình kết…',()=>api('cancel'))
   try{
     const result=await perform('outro',p)
