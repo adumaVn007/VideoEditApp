@@ -15,12 +15,19 @@ last_seen=time.monotonic()
 
 def start(kind,p):
     global job,worker
-    if kind not in ("transcribe","translate","render","outro","instagram"):
+    if kind not in ("transcribe","translate","render","outro","instagram","voice","merge","scan","tts","download"):
         raise ValueError("Tác vụ không xác định.")
-    if kind=="instagram":
+    if kind in ("instagram","download"):
         if not isinstance(p,dict) or not isinstance(p.get("url"),str) or len(p["url"])>2048:
-            raise ValueError("Link Instagram không hợp lệ.")
+            raise ValueError("Link không hợp lệ.")
         p={"url":p["url"]}
+    elif kind=="tts":
+        from media import standalone_voice
+        standalone_voice(p)
+    elif kind=="merge":
+        if not isinstance(p,dict) or not isinstance(p.get("ids"),list) or not 2<=len(p["ids"])<=20:
+            raise ValueError("Chọn 2–20 video.")
+        for key in p["ids"]:media_file(key)
     else:
         check(p)
     with guard:
@@ -155,12 +162,21 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         try:
             path=self.route() or "index.html"
-            if path in ("index.html","style.css","app.js","browser.js","mark.svg"):
+            if path in ("index.html","style.css","app.js","browser.js","effects.js","editor-tools.js","mark.svg"):
                 file=BASE/"ui"/path
                 typ={"html":"text/html","js":"text/javascript","css":"text/css","svg":"image/svg+xml"}[file.suffix[1:]]+"; charset=utf-8"
             elif path.startswith("media/"):
                 file=media_file(path[6:])
                 typ="video/mp4"
+            elif path.startswith("asset/"):
+                file=media_file(path[6:])
+                with file.open("rb") as f: head=f.read(12)
+                typ=("image/png" if head.startswith(b"\x89PNG") else "image/jpeg" if head.startswith(b"\xff\xd8\xff")
+                     else "image/webp" if head[:4]==b"RIFF" and head[8:12]==b"WEBP" else "audio/wav" if head[:4]==b"RIFF" and head[8:12]==b"WAVE"
+                     else "audio/ogg" if head[:4]==b"OggS" else "audio/flac" if head[:4]==b"fLaC" else "audio/mp4" if head[4:8]==b"ftyp" else "audio/mpeg")
+            elif re.fullmatch("exports/Voice-[a-f0-9]{16}[.]wav",path):
+                file=OUTPUT/path[8:]
+                typ="audio/wav"
             elif re.fullmatch("exports/VideoEdit-[a-f0-9]{16}[.]mp4",path):
                 file=OUTPUT/path[8:]
                 typ="video/mp4"
@@ -193,7 +209,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(404)
 
     def upload(self,length,kind):
-        if length<1 or length>shutil.disk_usage(ROOT).free-32*1024**2:
+        if length<1 or (kind=="image" and length>32*1024**2) or length>shutil.disk_usage(ROOT).free-32*1024**2:
             raise ValueError("Tệp trống hoặc không đủ dung lượng.")
         digest=hashlib.sha256()
         tmp=MEDIA/(uuid.uuid4().hex+".tmp")
@@ -206,8 +222,13 @@ class Handler(BaseHTTPRequestHandler):
                     digest.update(data)
                     out.write(data)
                     length-=len(data)
-            meta=probe(tmp,kind)
-            if meta["duration"]>86400000 or meta["duration"]<=0:
+            if kind=="image":
+                from social import verify_image
+                _,w,h=verify_image(tmp.read_bytes())
+                if w*h>16777216:raise ValueError("Ảnh logo tối đa 16 triệu pixel.")
+                meta=dict(size=f"{w}x{h}",kind="image")
+            else:meta=probe(tmp,kind)
+            if kind!="image" and (meta["duration"]>86400000 or meta["duration"]<=0):
                 raise ValueError("Chỉ nhận tư liệu có thời lượng lớn hơn 0 và tối đa 24 giờ.")
             key=digest.hexdigest()
             if not (MEDIA/key).exists():
@@ -222,7 +243,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.headers.get("X-VideoEdit")!="1" or self.headers.get("Origin","http://"+self.server.address)!="http://"+self.server.address:
                 return self.send_error(403)
             size=int(self.headers.get("Content-Length","0"))
-            if path in ("video","audio"):
+            if path in ("video","audio","image"):
                 result=self.upload(size,path)
             elif 0<size<=16*1024**2:
                 result=api(path,json.loads(self.rfile.read(size)))

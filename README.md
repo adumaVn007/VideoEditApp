@@ -1,6 +1,33 @@
-# VideoEditApp · 0.2 cho Windows x64
+# VideoEditApp · 0.3 cho Windows x64
 
 Dựng một video theo từng đoạn, dịch lời thoại, lồng tiếng và theo dõi video cùng chủ đề. Ứng dụng chạy bằng Python trên máy và mở cửa sổ Microsoft Edge ở chế độ ứng dụng. Nếu không tìm thấy Edge, chương trình mở trình duyệt mặc định.
+
+## Phiên bản 0.3 — xử lý hình, âm thanh và công việc hàng loạt
+
+Bản cập nhật giữ nguyên timeline, giao diện riêng của VideoEditApp, thư mục dữ liệu và khả năng đọc bản lưu cũ (thuộc tính `effects` là tùy chọn).
+
+| Công cụ | PC | Web |
+| --- | --- | --- |
+| Tỷ lệ 16:9, 9:16, 4:3, 1:1; zoom, tâm cắt, lật ngang; HD/FHD/2K | Có | Có (WebM thử nghiệm) |
+| Phụ đề: font, cỡ, màu, viền, nền, căn vị trí; xuất SRT gốc hoặc bản dịch | Có | Có |
+| Vùng che: pixel hóa, làm mờ hoặc che màu; chỉ áp dụng khi có câu; vẽ trên preview | Có | Có |
+| OCR gợi ý vùng phụ đề gốc | Tesseract cục bộ | Không |
+| Logo PNG/JPEG/WebP (tối đa 6); chữ đứng yên, chạy ngang, di chuyển chéo | Có | Có |
+| Nhạc nền, âm lượng, lặp đến hết bản dựng | Có | Có |
+| WAV lời đọc theo timeline / TTS độc lập từ text hoặc SRT | Piper hoặc bản thu | Không |
+| Ghép 2–20 video thành nguồn mới, sắp thứ tự | FFmpeg | Không |
+| Xuất hàng loạt bản lưu, hủy và xem kết quả từng bản | Có | Không |
+| Tải video bằng URL HTTPS tệp trực tiếp (tối đa 2 GiB) | Có | Không |
+
+**Hiệu ứng:** nhập video và mở tab Hiệu ứng bên phải. Tọa độ X/Y và kích thước vùng/logo tính theo phần trăm **khung xuất sau cắt khung và lật**, không phải khung video gốc. Có thể thêm tối đa 6 vùng che và 6 logo. Đặt khung/tỷ lệ trước khi vẽ; nếu đổi tỷ lệ sau đó nên kiểm tra lại vùng. Nút đặt lại có thể hoàn tác. Màu và cỡ chữ phụ đề của bản xem trước Canvas và bản xuất FFmpeg/libass dùng chung thông số; do khác engine/font cài đặt nên nét, xuống dòng, viền và vùng làm mờ có thể hơi khác. Hãy kiểm tra bản xuất cuối cùng. Chèn chữ chuyển động là chuyển động đơn giản, không phải hiệu ứng dựng phim keyframe.
+
+**OCR:** cài Tesseract trên PC, đưa chương trình vào PATH và cài bộ traineddata ngôn ngữ tương ứng (eng, vie, chi_sim, chi_tra, jpn hoặc kor). Chức năng lấy 7 khung trong đoạn giữ lại, tìm chữ phía dưới, đề xuất một vùng. Không tự thay đổi video hoặc tạo lời thoại từ OCR; kiểm tra và xác nhận vùng rồi chỉnh lại nếu cần. Chỉ hiệu ứng che/xử lý hình, không khôi phục hình bị phụ đề che.
+
+**Âm thanh:** chọn nhạc nền từ tệp có quyền sử dụng, chỉnh âm lượng và chế độ lặp. Chọn lồng tiếng, gắn bản thu hoặc giọng Piper rồi xuất WAV (chỉ lời đọc, không trộn tiếng gốc/nhạc). Công cụ TTS độc lập chấp nhận văn bản với thời lượng đặt trước hoặc SRT có mốc thời gian, tối đa 1 giờ, tối đa 2000 câu. Chạy SETUP-AI.cmd trước khi dùng Piper; không cần video. Không tạo giọng clone hoặc gửi mẫu giọng ra bên ngoài.
+
+**Ghép video:** nhập nhiều video và sắp thứ tự; tạo một nguồn mới H.264 30 fps với khung của video đầu, thêm viền đen nếu khác tỷ lệ và tiếng im lặng nếu thiếu âm thanh. Các nguồn cũ không đổi. Khi cần giữ chính xác tốc độ khung hình gốc hoặc HDR, không dùng chế độ ghép này. **Xuất hàng loạt:** chọn các bản đã lưu, xuất từng MP4 lần lượt, có hủy và danh sách thành công/lỗi.
+
+**Tải video:** chỉ chấp nhận URL trực tiếp trả về tệp video HTTPS công khai (MP4/MOV, WebM/MKV, AVI, FLV), không tải qua trang xem, không dùng tài khoản/cookie, không vượt hạn chế hay DRM. Sau khi kiểm tra video, mở thành bản dựng mới. Chỉ dùng nội dung có quyền sử dụng. Chưa tích hợp tự đăng YouTube (cần OAuth và quyền tài khoản) hoặc clone giọng thực (cần lựa chọn mô hình, kiểm tra giấy phép và mẫu giọng có sự đồng ý). Hộp kết nối AI/API hiển thị hướng dẫn thiết lập hiện có và link YouTube Studio, không lưu khóa bí mật hay tự đăng.
 
 ## Sử dụng trên web
 
@@ -9,7 +36,7 @@ Mở [VideoEditApp Web](https://adumavn007.github.io/VideoEditApp/) trong Chrome
 - Không cần cài đặt: nhập video từ thiết bị, xem trước, tua/tách/xóa đoạn, cắt đuôi thủ công, hoàn tác/làm lại, chỉnh phụ đề, nhập và xuất SRT.
 - Lưu bản dựng và bản sao video bằng IndexedDB, riêng cho trình duyệt và địa chỉ web đang dùng. Không gửi video lên GitHub. Xóa dữ liệu trang hoặc dùng chế độ riêng tư có thể làm mất bản lưu; giữ video nguồn riêng. Bản web không chia sẻ kho dữ liệu với bản PC.
 - Xuất WebM thử nghiệm bằng MediaRecorder (30 fps, tối đa 10 phút, khoảng 4K). Tốc độ theo thời gian thực, giữ tab hiển thị. Đây không phải xuất chính xác từng khung hình: cần xem lại ranh giới cắt, phụ đề và âm thanh; trình duyệt quyết định codec. Để xuất MP4 và xử lý chuyên sâu dùng bản PC.
-- Nhận diện Whisper, dịch Ollama, lồng tiếng Piper/bản thu, nhận diện đuôi TikTok tự động, tải ảnh Instagram và Video hot 6 giờ vẫn cần bản PC. Nút không hỗ trợ bị vô hiệu hóa. Không có máy chủ AI công cộng.
+- Nhận diện Whisper, dịch Ollama, lồng tiếng Piper/bản thu, OCR, WAV, TTS độc lập, ghép video, xuất hàng loạt, tải URL trực tiếp, nhận diện đuôi TikTok tự động, tải ảnh Instagram và Video hot 6 giờ vẫn cần bản PC. Nút không hỗ trợ bị vô hiệu hóa. Không có máy chủ AI công cộng.
 
 ## Bắt đầu
 
@@ -61,7 +88,7 @@ Kho [adumaVn007/VideoEditApp](https://github.com/adumaVn007/VideoEditApp) đã �
 
 ## Kiểm tra kỹ thuật
 
-Chạy `.venv\Scripts\python.exe -m unittest -v` trong thư mục nguồn. Các bài kiểm tra tạo tệp tạm riêng, chạy FFmpeg, kiểm tra khung hình, luồng âm thanh im lặng, nhập và xuất phụ đề, bản lưu, hủy, tệp thiếu và đồng hồ giả lập. Bộ kiểm thử API dùng phản hồi mô phỏng. Bộ thử không tải mô hình và không dùng hạn mức API.
+Chạy `.venv\Scripts\python.exe -m unittest -v` trong thư mục nguồn. Các bài kiểm tra tạo tệp tạm riêng, chạy FFmpeg, kiểm tra khung hình, luồng âm thanh im lặng, nhập và xuất phụ đề, bản lưu, hủy, tệp thiếu và đồng hồ giả lập. Bộ kiểm thử API dùng phản hồi mô phỏng. Bộ thử không tải mô hình và không dùng hạn mức API. Các bài mới kiểm tra render hiệu ứng, nhạc/logo, WAV, ghép video, OCR (bỏ qua nếu thiếu Tesseract/eng), TTS qua giọng mô phỏng và tải URL qua phản hồi giả lập. Chạy thêm `node test_web.js` để kiểm tra phép tính khung hình và liên kết ID giao diện. Các bài Node không thay cho kiểm thử GUI/MediaRecorder trên trình duyệt thật.
 
 ## Phần mềm và mô hình tải riêng
 

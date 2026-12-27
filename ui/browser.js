@@ -61,13 +61,22 @@ const browserStore = (() => {
         if(hi>lo){if(first===null)first=offset+lo-a;last=offset+hi-a}
         offset+=b-a
       }
-      const text=(c.dst.trim()||c.src).trim()
+      const text=((c.dst||'').trim()||c.src).trim()
       if(first!==null&&text)content+=(++i)+'\n'+stamp(first)+' --> '+stamp(last)+'\n'+text+'\n\n'
     }
     if(!content)throw Error('Không có phụ đề trong phần được giữ.')
     return {content}
   }
   async function api(path,data){
+    if(path==='image'||path==='audio'){
+      if(!(data instanceof Blob)||!data.size)throw Error('Tệp trống.')
+      const url=URL.createObjectURL(data)
+      try{
+        if(path==='image'){if(!['image/png','image/jpeg','image/webp'].includes(data.type))throw Error('Chọn PNG, JPG hoặc WebP.');const img=new Image();img.src=url;await img.decode();if(img.width*img.height>16777216||data.size>32*1024*1024)throw Error('Ảnh quá lớn.')}
+        else{const audio=new Audio();await waitMedia(audio,'loadedmetadata',()=>audio.src=url);if(!Number.isFinite(audio.duration)||audio.duration<=0)throw Error('Không đọc được nhạc.');audio.removeAttribute('src');audio.load()}
+        const id=crypto.randomUUID();await put('media',id,data);return {id}
+      }finally{URL.revokeObjectURL(url)}
+    }
     if(path==='video')return inspect(data)
     if(path==='info')return {folder:'Bộ nhớ trình duyệt',projects:await list(),youtube:false}
     if(path==='save'){
@@ -101,8 +110,8 @@ async function renderBrowser(p,url,report){
   if(!mime||!HTMLCanvasElement.prototype.captureStream||!window.AudioContext)throw Error('Trình duyệt chưa hỗ trợ xuất WebM. Hãy dùng Chrome hoặc Edge.')
   if(document.hidden)throw Error('Hãy giữ tab hiển thị trong lúc xuất.')
   const video=document.createElement('video'), audio=new AudioContext(), canvas=document.createElement('canvas')
-  let recorder,stream,animation=0,canceled=false,hidden=false,stopSegment,recordError
-  const abort=()=>{canceled=true;video.pause();stopSegment?.()}
+  let recorder,stream,animation=0,canceled=false,hidden=false,stopSegment,recordError,assets,music,musicURL
+  const abort=()=>{canceled=true;video.pause();music?.pause();stopSegment?.()}
   webCancel=abort
   const visibility=()=>{if(document.hidden){hidden=true;abort()}}
   document.addEventListener('visibilitychange',visibility)
@@ -111,11 +120,19 @@ async function renderBrowser(p,url,report){
     video.preload='auto';video.playsInline=true
     await browserStore.waitMedia(video,'loadeddata',()=>video.src=url)
     if(canceled)throw Error('Đã hủy xuất.')
-    const scale=Math.min(1,3840/Math.max(video.videoWidth,video.videoHeight),2160/Math.min(video.videoWidth,video.videoHeight))
-    canvas.width=Math.max(2,Math.floor(video.videoWidth*scale/2)*2);canvas.height=Math.max(2,Math.floor(video.videoHeight*scale/2)*2)
+    const e=editSettings(p),g=editGeometry(video.videoWidth,video.videoHeight,e)
+    const scale=Math.min(1,3840/Math.max(g.ow,g.oh),2160/Math.min(g.ow,g.oh))
+    canvas.width=even(g.ow*scale);canvas.height=even(g.oh*scale)
+    assets=await effectImages(e)
     const ctx=canvas.getContext('2d'), dest=audio.createMediaStreamDestination(), gain=audio.createGain()
     gain.gain.value=p.original/100
     audio.createMediaElementSource(video).connect(gain).connect(dest)
+    if(e.music&&e.musicVolume){
+      musicURL=await effectURL(e.music.id);music=new Audio();music.loop=e.musicLoop
+      await browserStore.waitMedia(music,'loadedmetadata',()=>music.src=musicURL)
+      const musicGain=audio.createGain();musicGain.gain.value=e.musicVolume/100
+      audio.createMediaElementSource(music).connect(musicGain).connect(dest)
+    }
     stream=canvas.captureStream(30);dest.stream.getAudioTracks().forEach(t=>stream.addTrack(t))
     const chunks=[]
     recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:Math.min(16000000,Math.max(2500000,canvas.width*canvas.height*5))})
@@ -123,33 +140,14 @@ async function renderBrowser(p,url,report){
     recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)}
     recorder.onerror=e=>{recordError=e.error||Error('Lỗi ghi WebM.');abort()}
     let offset=0
-    const paint=()=>{
-      ctx.drawImage(video,0,0,canvas.width,canvas.height)
-      if(!p.burn)return
-      const t=video.currentTime*1000,c=p.cues.find(x=>x.a<=t&&t<x.b)
-      const text=c&&(c.dst.trim()||c.src).trim()
-      if(!text)return
-      const size=Math.max(14,Math.round(canvas.height*.045)), lines=[]
-      ctx.font='bold '+size+'px sans-serif';ctx.textAlign='center';ctx.textBaseline='bottom'
-      for(const part of text.split('\n')){
-        let line=''
-        for(const word of part.split(/\s+/)){
-          if(line&&ctx.measureText(line+' '+word).width>canvas.width*.9){lines.push(line);line=word}else line+=(line?' ':'')+word
-        }
-        lines.push(line)
-      }
-      for(let i=0;i<lines.length;i++){
-        const y=canvas.height*.92-(lines.length-1-i)*size*1.25
-        ctx.lineWidth=Math.max(2,size*.12);ctx.strokeStyle='#000';ctx.fillStyle='#fff'
-        ctx.strokeText(lines[i],canvas.width/2,y,canvas.width*.94);ctx.fillText(lines[i],canvas.width/2,y,canvas.width*.94)
-      }
-    }
+    const paint=()=>paintComposition(ctx,video,p,assets.map)
     for(const [a,b] of p.clips){
       if(canceled)throw Error('Đã hủy xuất.')
       if(Math.abs(video.currentTime-a/1000)>.0005)await browserStore.waitMedia(video,'seeked',()=>video.currentTime=a/1000)
       if(canceled)throw Error('Đã hủy xuất.')
       paint()
       if(recorder.state==='inactive')recorder.start(1000);else recorder.resume()
+      if(music&&(e.musicLoop||offset/1000<music.duration)){music.currentTime=e.musicLoop?(offset/1000)%music.duration:offset/1000;await music.play()}
       await video.play()
       await new Promise(resolve=>{
         stopSegment=resolve
@@ -163,7 +161,7 @@ async function renderBrowser(p,url,report){
       cancelAnimationFrame(animation);stopSegment=null;video.pause()
       if(recordError)throw recordError
       if(canceled)throw Error(hidden?'Đã hủy vì tab bị ẩn. Hãy giữ tab hiển thị.':'Đã hủy xuất.')
-      recorder.pause();offset+=b-a
+      recorder.pause();music?.pause();offset+=b-a
     }
     recorder.stop();await stopped
     if(recordError)throw recordError
@@ -171,7 +169,7 @@ async function renderBrowser(p,url,report){
     if(!blob.size)throw Error('Không tạo được tệp xuất.')
     return blob
   }finally{
-    webCancel=null;document.removeEventListener('visibilitychange',visibility)
+    music?.pause();if(musicURL?.startsWith('blob:'))URL.revokeObjectURL(musicURL);assets?.release();webCancel=null;document.removeEventListener('visibilitychange',visibility)
     cancelAnimationFrame(animation);video.pause()
     if(recorder&&recorder.state!=='inactive')recorder.stop()
     stream?.getTracks().forEach(t=>t.stop());video.removeAttribute('src');video.load()
