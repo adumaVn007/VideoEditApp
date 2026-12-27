@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VideoEditApp</title><link rel="icon" href="mark.svg"><link rel="stylesheet" href="style.css"></head>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VideoEditApp</title><link rel="icon" href="mark.svg"><link rel="stylesheet" href="style.css?v=20261228-1"></head>
 <body>
 <header><div class="brand"><img src="mark.svg">VideoEditApp</div><span class="vline"></span><input id="title" maxlength="90" aria-label="Tên dự án" placeholder="Dự án chưa đặt tên"><span class="grow"></span><button id="help" data-i="help" title="Hướng dẫn"></button><button id="open" data-i="folder">Mở dự án</button><button id="save" data-i="save" class="need">Lưu</button><button class="accent need" id="export" data-i="export">Xuất video</button></header>
 <main>
@@ -8,7 +8,8 @@
 <section id="library">
 <button class="upload" id="pick"><span data-i="import"></span><b>Nhập video</b><small>Chọn tệp hoặc kéo thả vào đây</small></button>
 <input type="file" hidden id="file" accept="video/*,.mkv,.mov">
-<button id="instagram" data-i="photo">Tải ảnh Instagram</button>
+<button id="mergeVideos" data-i="film">Ghép nhiều video</button><input type="file" hidden id="mergeFiles" accept="video/*,.mkv,.mov" multiple><button id="batchRender" data-i="export">Xuất hàng loạt</button><button id="standaloneTts" data-i="mic">TTS độc lập / SRT → WAV</button>
+<button id="downloadVideo" data-i="download">Tải video từ URL trực tiếp</button><button id="apiSettings" data-i="help">Kết nối AI / API</button><button id="instagram" data-i="photo">Tải ảnh Instagram</button>
 <button class="soft need" id="outro" data-i="split" title="Tìm và cắt màn hình logo cuối video đã nhập">Cắt đuôi TikTok</button>
 <div class="row"><h3>Trong dự án</h3><span id="total" class="count">0</span></div>
 <div id="asset"></div>
@@ -50,17 +51,17 @@
 <rect width="760" height="424" filter="url(#texture)" opacity=".085"/><rect y="205" width="760" height="219" fill="url(#shade)"/></svg>
 <div class="start"><strong>Bắt đầu bản dựng</strong><span>Nhập video để cắt, dịch và lồng tiếng.</span><button id="add" data-i="plus">Chọn video</button></div>
 </div>
-<video id="video" playsinline hidden></video><div id="caption" hidden></div>
+<video id="video" playsinline hidden></video><canvas id="composition" hidden aria-label="Xem trước hiệu ứng"></canvas><div id="caption" hidden></div>
 </div>
 <div class="transport"><span id="clock">00:00.000</span><span class="muted" id="duration"> / 00:00.000</span><span class="grow"></span><button id="prev" class="need" data-i="prev" title="Lùi 1 giây"></button><button id="play" class="need" data-i="play" title="Phát / Dừng (Space)"></button><button id="next" class="need" data-i="next" title="Tiến 1 giây"></button><span class="grow"></span><span id="mode">Bản dựng</span></div>
 </article>
 <aside class="right">
-<nav><button id="subTab" data-i="sub" class="on">Phụ đề</button><button id="voiceTab" data-i="mic">Lồng tiếng</button></nav>
+<nav><button id="subTab" data-i="sub" class="on">Phụ đề</button><button id="voiceTab" data-i="mic">Lồng tiếng</button><button id="effectsTab" data-i="spark">Hiệu ứng</button></nav>
 <section id="subs">
 <div class="row"><h3>Lời thoại</h3><span class="grow"></span><button class="link need" id="importSrt" data-i="import">Nhập SRT</button><input type="file" id="srtfile" accept=".srt" hidden></div>
 <button class="soft need" id="asr" data-i="wave">Nhận diện giọng nói</button>
 <div class="row langs"><span>Tự nhận diện</span><span data-i="arrow"></span><select id="target" class="need"><option value="vi">Tiếng Việt</option><option value="en">Tiếng Anh</option><option value="zh">Tiếng Trung</option><option value="ja">Tiếng Nhật</option><option value="ko">Tiếng Hàn</option><option value="fr">Tiếng Pháp</option><option value="es">Tiếng Tây Ban Nha</option></select></div>
-<button id="translate" class="need" data-i="spark">Dịch phụ đề</button>
+<button id="translate" class="need" data-i="spark">Dịch phụ đề</button><button id="originalSrt" class="need" data-i="download">Xuất SRT gốc</button>
 <div class="row"><h3 id="cuesTitle">Danh sách câu</h3><span class="grow"></span><button class="link need" id="newCue" data-i="plus">Thêm câu</button></div>
 <div id="cues"></div>
 </section>
@@ -71,11 +72,15 @@
 <h3>Trộn âm thanh</h3>
 <label>Tiếng gốc <output id="originalVal"></output></label><input id="original" type="range" class="need">
 <label>Tiếng lồng <output id="dubVal"></output></label><input id="dub" type="range" class="need">
-<h3>Lồng tiếng thủ công</h3>
+<button id="voiceExport" class="need" data-i="download">Xuất lời đọc WAV</button><h3>Lồng tiếng thủ công</h3>
 <small>Chọn biểu tượng mic trên từng câu để gắn bản thu. Bản thu riêng được ưu tiên hơn giọng AI.</small>
 <input type="file" id="audiofile" accept="audio/*" hidden>
 <button id="mix" class="accent need" data-i="play">Dựng và nghe bản phối</button>
 <small>Xuất một MP4 mới để xem đúng phụ đề, giọng đọc và âm lượng đã trộn.</small>
+</section><section id="effects" hidden>
+<div id="effectFields"></div>
+<input id="logoFile" hidden type="file" accept="image/png,image/jpeg,image/webp">
+<input id="musicFile" hidden type="file" accept="audio/*">
 </section></aside>
 </main>
 <footer>
@@ -84,4 +89,4 @@
 </footer>
 <div id="toast" hidden role="status"></div>
 <dialog id="modal"><button id="close" data-i="x" title="Đóng"></button><div id="content"></div></dialog>
-<script src="browser.js?v=20261226-1"></script><script src="app.js?v=20261226-1"></script></body></html>
+<script src="effects.js?v=20261228-1"></script><script src="browser.js?v=20261228-1"></script><script src="app.js?v=20261228-1"></script><script src="editor-tools.js?v=20261228-1"></script></body></html>
