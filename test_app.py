@@ -92,6 +92,83 @@ class Tests(unittest.TestCase):
         self.assertTrue(out["audio"])
         self.assertEqual(out["duration"],8000)
 
+    def test_effects_voice_merge(self):
+        import effects
+        audio=media.ROOT/"tone.wav"
+        logo=media.ROOT/"logo.png"
+        subprocess.run([self.ff,"-v","error","-f","lavfi","-i","sine=frequency=500:duration=1","-c:a","pcm_s16le",audio],check=True)
+        subprocess.run([self.ff,"-v","error","-f","lavfi","-i","color=c=red:s=64x64:d=0.1","-frames:v","1",logo],check=True)
+        music=self.post("audio",audio.read_bytes())["id"]
+        image=self.post("image",logo.read_bytes())["id"]
+        self.p["effects"]=dict(ratio="1:1",resolution=720,zoom=120,mirror=True,background=50,
+            masks=[dict(x=10,y=65,w=60,h=20)],maskCueOnly=True,
+            logos=[dict(id=image,x=75,y=4,w=20,h=20)],music=dict(id=music),musicVolume=25,
+            musicLoop=True,text="Custom",textY=20)
+        self.p["burn"]=True
+        self.p["cues"][0]["audio"]=music
+        saved=self.post("save",self.p)["projects"][0]
+        loaded=self.post("open",saved)
+        self.assertEqual(loaded["effects"],self.p["effects"])
+        with tempfile.TemporaryDirectory(dir=media.ROOT) as folder:
+            result=media.render(loaded,Path(folder))
+            voice=media.export_voice(loaded,Path(folder))
+            merged=media.merge_videos(dict(ids=[self.p["id"],self.p["id"]]),Path(folder))
+        self.assertEqual(result["size"],"720x720")
+        self.assertEqual(result["duration"],8000)
+        self.assertEqual(voice["duration"],8000)
+        self.assertEqual(merged["duration"],20000)
+        self.assertTrue(result["audio"])
+        self.assertTrue(merged["audio"])
+        frame=subprocess.check_output([self.ff,"-v","error","-ss","2","-i",media.OUTPUT/result["file"],"-frames:v","1","-vf","crop=8:8:610:90","-f","rawvideo","-pix_fmt","rgb24","-"])
+        self.assertGreater(sum(frame[::3])/64,180)
+        self.assertLess(sum(frame[1::3])/64,80)
+        for bad in [dict(ratio="bad"),dict(text="a"*501),dict(masks=[dict(x=95,y=0,w=10,h=10)]),dict(font="bad;evil")]:
+            with self.assertRaises(ValueError):effects.settings(dict(effects=bad))
+        self.assertEqual(media.media_file(self.p["id"]).read_bytes(),self.source.read_bytes())
+
+    def test_ocr_and_motion(self):
+        import effects
+        if not shutil.which("tesseract"):
+            self.skipTest("Tesseract not installed")
+        langs=subprocess.check_output(["tesseract","--list-langs"],text=True)
+        if "eng" not in langs.splitlines():self.skipTest("English OCR not installed")
+        source=media.ROOT/"text.mp4"
+        subprocess.run([self.ff,"-v","error","-f","lavfi","-i","color=black:s=640x360:r=30:d=2","-vf",
+            "drawtext=text=THIS IS A SUBTITLE:fontcolor=white:fontsize=34:x=(w-tw)/2:y=290",
+            "-c:v","libx264",source],check=True)
+        p=dict(self.p,**self.post("video",source.read_bytes()))
+        p.update(clips=[[0,2000]],cues=[],effects=dict(text="Motion",textMotion="bounce",maskMode="solid",masks=[dict(x=5,y=70,w=90,h=28)],maskColor="#123456"))
+        with tempfile.TemporaryDirectory(dir=media.ROOT) as folder:
+            folder=Path(folder)
+            result=media.run("scan",p,folder)
+            self.assertIsNotNone(result["box"],result)
+            self.assertGreater(result["box"]["y"],65)
+            rendered=media.render(p,folder)
+            self.assertIn(r"\move(",(folder/"styled.ass").read_text())
+        self.assertEqual(rendered["duration"],2000)
+        self.assertEqual(rendered["size"],"640x360")
+
+    def test_tts_standalone_and_download(self):
+        import downloads,io,email,wave
+        class Voice:
+            def synthesize_wav(self,text,out):
+                out.setparams((1,2,24000,0,"NONE","NONE"));out.writeframes(b"\x01\x00"*12000)
+        p=dict(voice="vi",duration=1000,cues=[dict(a=0,b=1000,src="Xin chào",dst="")])
+        with tempfile.TemporaryDirectory(dir=media.ROOT) as folder,patch.object(media,"load_voice",return_value=Voice()):
+            result=media.run("tts",p,Path(folder))
+        self.assertEqual(result["duration"],1000)
+        with wave.open(str(media.OUTPUT/result["file"]),"rb") as wav:self.assertEqual(wav.getnframes(),24000)
+        with self.assertRaises(ValueError):downloads.validate_url("http://example.org/file.mp4")
+        with self.assertRaises(ValueError):downloads.validate_url("https://127.0.0.1/file.mp4")
+        response=io.BytesIO(self.source.read_bytes())
+        response.headers=email.message.Message();response.headers["Content-Type"]="video/mp4";response.headers["Content-Length"]=str(len(response.getbuffer()))
+        response.geturl=lambda:"https://example.org/file.mp4"
+        fake=unittest.mock.MagicMock();fake.open.return_value=response
+        with tempfile.TemporaryDirectory(dir=media.ROOT) as folder,patch.object(downloads,"validate_url",side_effect=lambda x:x),patch.object(downloads.urllib.request,"build_opener",return_value=fake):
+            out=downloads.download_video("https://example.org/file.mp4",Path(folder))
+        self.assertEqual(out["id"],self.p["id"])
+        self.assertEqual(out["duration"],10000)
+
     def test_cancel_and_missing(self):
         p=self.p
         res=self.post("start",dict(kind="render",p=p))

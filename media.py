@@ -1,5 +1,6 @@
 """Timeline in integer source milliseconds. All edit decisions stay outside media."""
 import json, os, re, shutil, subprocess, sys, uuid, wave
+import effects
 from pathlib import Path
 from urllib.request import Request, build_opener, ProxyHandler, urlopen
 
@@ -44,7 +45,11 @@ def probe(path, kind="video"):
     rate = re.search(r"([0-9.]+) fps, ([0-9.]+) tbr",video)
     fps=rate[1] if rate and rate[1]==rate[2] else None
     fps={"23.98":"24000/1001","29.97":"30000/1001","59.94":"60000/1001","119.88":"120000/1001"}.get(fps,fps)
-    return dict(duration=ms(match[1]), fps=fps, audio=audio, size=dims[0] if dims else "", kind=kind)
+    size=dims[0] if dims else ""
+    rotation=re.search(r"displaymatrix: rotation of (-?[0-9.]+) degrees",inspect)
+    if size and rotation and round(float(rotation[1]))%180==90:
+        size="x".join(size.split("x")[::-1])
+    return dict(duration=ms(match[1]), fps=fps, audio=audio, size=size, kind=kind)
 
 def check(p):
     if not re.fullmatch("[a-f0-9]{64}",p["id"]):
@@ -71,6 +76,7 @@ def check(p):
     for key in ("original","dub"):
         if type(p[key])!=int or not 0<=p[key]<=100:
             raise ValueError("Âm lượng phải trong khoảng 0–100.")
+    effects.settings(p)
     return sum(b-a for a,b in p["clips"])
 
 def timeline(p):
@@ -231,11 +237,17 @@ def render(p,folder):
             graph.append(f"[0:a:0]atrim={times},asetpts=PTS-STARTPTS,apad,atrim=duration={(b-a)/1000:.3f}[a{i}]")
             ins+=f"[a{i}]"
     graph.append(ins+f"concat=n={len(p['clips'])}:v=1:a={int(info['audio'])}[vv]"+("[aa]" if info["audio"] else ""))
+    e=effects.settings(p)
+    use_effects=bool(p.get("effects"))
     video="[vv]pad=ceil(iw/2)*2:ceil(ih/2)*2"
-    if p["burn"] and srt(p):
-        (folder/"captions.srt").write_text(srt(p),encoding="utf8")
-        video+=",subtitles=captions.srt:force_style='FontName=Arial,FontSize=19,Outline=1,MarginV=18'"
-    graph.append(video+"[video]")
+    if use_effects:
+        w,h=map(int,info["size"].split("x"))
+        effects.video_filters(e,w,h,list(timeline(p)),duration,p["burn"],folder,media_file,args,graph)
+    else:
+        if p["burn"] and srt(p):
+            (folder/"captions.srt").write_text(srt(p),encoding="utf8")
+            video+=",subtitles=captions.srt:force_style='FontName=Arial,FontSize=19,Outline=1,MarginV=18'"
+        graph.append(video+"[video]")
     audio=[]
     if info["audio"]:
         graph.append(f"[aa]volume={p['original']/100:.2f}[orig]")
@@ -243,19 +255,30 @@ def render(p,folder):
     if dub:
         graph.append(f"[1:a]volume={p['dub']/100:.2f}[dub]")
         audio.append("[dub]")
+    if e["music"] and e["musicVolume"]:
+        index=sum(arg=="-i" for arg in args)
+        music=media_file(e["music"]["id"])
+        probe(music,"audio")
+        if e["musicLoop"]:
+            args+=["-stream_loop","-1"]
+        args+=["-i",music]
+        graph.append(f"[{index}:a:0]asetpts=PTS-STARTPTS,volume={e['musicVolume']/100:.2f},apad,atrim=duration={duration/1000:.3f}[music]")
+        audio.append("[music]")
     if audio:
         graph.append("".join(audio)+f"amix=inputs={len(audio)}:normalize=0,alimiter=limit=0.97:latency=1,aresample=48000[mix]")
     (folder/"graph.txt").write_text(";\n".join(graph),encoding="utf8")
-    args+=["-filter_complex_script","graph.txt","-map","[video]","-c:v","libx264","-preset","veryfast","-crf","18",
+    args+=["-filter_complex_threads","1","-filter_complex_script","graph.txt","-map","[video]","-c:v","libx264","-preset","veryfast","-crf","18",
            "-pix_fmt","yuv420p"]
     args+=["-r",info["fps"],"-fps_mode","cfr"] if info["fps"] else ["-fps_mode","vfr"]
     if audio:
         args+=["-map","[mix]","-c:a","aac","-b:a","192k"]
-    progress("Đang xuất H.264 · giữ kích thước nguồn")
+    progress("Đang xuất H.264 · xử lý hiệu ứng và âm thanh")
     target=folder/"result.mp4"
     encode(args+["-movflags","+faststart",target],folder,"Lỗi xuất MP4")
     progress("Đang giải mã kiểm tra bản xuất")
     result=probe(target)
+    if use_effects and result["size"]!=f"{effects.geometry(w,h,e)[4]}x{effects.geometry(w,h,e)[5]}":
+        raise ValueError("Độ phân giải xuất không đúng cấu hình.")
     if abs(result["duration"]-duration)>max(125,len(p["clips"])*45) or result["audio"]!=bool(audio):
         raise ValueError("Thời lượng hoặc luồng âm thanh không khớp. Kiểm tra điểm cắt.")
     encode(["-i",target,"-f","null","-"],folder,"Bản xuất không đọc được")
@@ -263,13 +286,88 @@ def render(p,folder):
     target.rename(OUTPUT/name)
     return dict(file=name,**result)
 
+def standalone_voice(data):
+    # Build an audio-only timeline from SRT/text without touching a video source.
+    if not isinstance(data,dict) or not isinstance(data.get("cues"),list) or not 1<=len(data["cues"])<=2000:
+        raise ValueError("Cần 1–2000 câu thoại để tạo WAV.")
+    duration=data.get("duration")
+    if type(duration) is not int or not 0<duration<=3600000:
+        raise ValueError("Tạo WAV độc lập tối đa 1 giờ.")
+    voice=data.get("voice")
+    if voice not in VOICES:raise ValueError("Chọn giọng đọc Việt hoặc Anh.")
+    p=dict(id="0"*64,duration=duration,clips=[[0,duration]],cues=data["cues"],target=voice,voice=voice,original=0,dub=100,burn=False)
+    check(p)
+    if any(c.get("audio") for c in p["cues"]):raise ValueError("TTS độc lập không nhận bản thu.")
+    return p
+
+def export_voice(p,folder):
+    duration=check(p)
+    if not voice_track(p,folder,duration):
+        raise ValueError("Chọn giọng AI hoặc gắn bản thu cho câu thoại, âm lượng lớn hơn 0.")
+    target=folder/"voice.wav"
+    encode(["-i","dub.wav","-af",f"volume={p['dub']/100:.2f}","-c:a","pcm_s16le",target],folder,"Lỗi xuất WAV")
+    result=probe(target,"audio")
+    if abs(result["duration"]-duration)>50:
+        raise ValueError("Thời lượng WAV không khớp.")
+    name="Voice-"+uuid.uuid4().hex[:16]+".wav"
+    target.rename(OUTPUT/name)
+    return dict(file=name,**result)
+
+def merge_videos(p,folder):
+    ids=p.get("ids")
+    if not isinstance(ids,list) or not 2<=len(ids)<=20:
+        raise ValueError("Chọn 2–20 video để ghép.")
+    sources=[media_file(key) for key in ids]
+    infos=[probe(s) for s in sources]
+    w,h=map(int,infos[0]["size"].split("x"))
+    w,h=(w+1)//2*2,(h+1)//2*2
+    total=sum(i["duration"] for i in infos)
+    if total>86400000:raise ValueError("Video ghép tối đa 24 giờ.")
+    args=[]; graph=[]; concat=""
+    for i,(src,info) in enumerate(zip(sources,infos)):
+        args+=["-i",src]
+        d=info["duration"]/1000
+        graph.append(f"[{i}:V:0]scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,setpts=PTS-STARTPTS[v{i}]")
+        if info["audio"]:
+            graph.append(f"[{i}:a:0]aresample=48000,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS,apad,atrim=duration={d:.3f}[a{i}]")
+        else:
+            graph.append(f"anullsrc=r=48000:cl=stereo,atrim=duration={d:.3f}[a{i}]")
+        concat+=f"[v{i}][a{i}]"
+    graph.append(concat+f"concat=n={len(ids)}:v=1:a=1[v][a]")
+    (folder/"merge.txt").write_text(";\n".join(graph),encoding="utf8")
+    progress("Đang ghép video · 30 fps, giữ tỷ lệ nguồn bằng viền đen")
+    target=folder/"merged.mp4"
+    encode(args+["-filter_complex_threads","1","-filter_complex_script","merge.txt","-map","[v]","-map","[a]","-c:v","libx264","-crf","18","-preset","veryfast","-pix_fmt","yuv420p","-c:a","aac","-movflags","+faststart",target],folder,"Lỗi ghép video")
+    result=probe(target)
+    if abs(total-result["duration"])>max(200,len(ids)*60):raise ValueError("Thời lượng ghép không khớp.")
+    encode(["-i",target,"-f","null","-"],folder,"Video ghép không đọc được")
+    import hashlib
+    digest=hashlib.sha256()
+    with target.open("rb") as stream:
+        for chunk in iter(lambda:stream.read(1024*1024),b""):digest.update(chunk)
+    key=digest.hexdigest()
+    if not (MEDIA/key).exists():target.rename(MEDIA/key)
+    return dict(id=key,**result)
+
 def run(kind,p,folder):
+    if kind=="download":
+        from downloads import download_video
+        return download_video(p["url"],folder)
+    if kind=="merge":return merge_videos(p,folder)
+    if kind=="tts":
+        return export_voice(standalone_voice(p),folder)
+    if kind=="scan":
+        check(p)
+        source=media_file(p["id"])
+        return effects.detect_subtitle_band(p,folder,source,probe(source),ffmpeg,progress)
     if kind in ("instagram","outro"):
         from social import download_photos, suggest_end
         return download_photos(p["url"],folder) if kind=="instagram" else suggest_end(p)
     check(p)
     if kind=="render":
         return render(p,folder)
+    if kind=="voice":
+        return export_voice(p,folder)
     if kind=="translate":
         return translate(p)
     if kind=="transcribe":
