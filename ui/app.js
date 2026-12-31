@@ -103,7 +103,7 @@ function buttons(){
   $('original').disabled=!p?.audio
   if(p&&!p.audio)$('original').title='Video không có tiếng'
   $('voiceExport').disabled=!p||webMode||!p.dub||!p.cues.some(c=>projectTime(c.b)>projectTime(c.a)&&(c.audio||p.voice!=='none'&&(c.dst?.trim()||c.src?.trim())))
-  if(webMode)for(const id of ['voiceExport','mergeVideos','batchRender','asr','translate','voice','dub','mix','instagram','search','provider','query']){const n=$(id);n.disabled=true;n.title='Chức năng này cần bản PC.'}
+  if(webMode)for(const id of ['voiceExport','mergeVideos','batchRender','asr','translate','voice','dub','mix','search','provider','query']){const n=$(id);n.disabled=true;n.title='Chức năng này cần bản PC.'}
 }
 document.querySelectorAll('.need').forEach(n=>n.dataset.tip=n.title)
 function remember(){
@@ -445,12 +445,12 @@ $('suggest').onclick=()=>{
   $('query').focus();toast('Sửa lại gợi ý trước khi tìm. Từ khóa chưa được gửi đi.')
 }
 $('help').onclick=()=>{
-  if(webMode){const link=el('a','Tải bản PC từ GitHub');link.href='https://github.com/adumaVn007/VideoEditApp';link.target='_blank';link.rel='noopener noreferrer';return dialog('Hướng dẫn bản web',el('p','Nhập video từ máy, tua, tách/xóa đoạn, nhập hoặc sửa SRT, lưu và mở dự án trong cùng trình duyệt. Xuất WebM thử nghiệm tối đa 10 phút. Giữ tab hiển thị khi xuất.'),el('p','Dữ liệu chỉ lưu trên trình duyệt; hãy giữ tệp gốc. AI, MP4, WAV, OCR, ghép, tải URL, xuất hàng loạt, Instagram và Video hot cần bản PC.'),link)}
+  if(webMode){const link=el('a','Tải bản PC từ GitHub');link.href='https://github.com/adumaVn007/VideoEditApp';link.target='_blank';link.rel='noopener noreferrer';return dialog('Hướng dẫn bản web',el('p','Nhập video từ máy, tua, tách/xóa đoạn, nhập hoặc sửa SRT, lưu và mở dự án trong cùng trình duyệt. Xuất WebM thử nghiệm tối đa 10 phút. Giữ tab hiển thị khi xuất.'),el('p','Dữ liệu chỉ lưu trên trình duyệt; hãy giữ tệp gốc. Tải URL tệp trực tiếp hỗ trợ nguồn cho phép CORS. Link bài Instagram, AI, MP4, WAV, OCR, ghép, xuất hàng loạt và Video hot cần bản PC.'),link)}
   const ol=el('ol')
   for(const t of [
     'Nhập một video. Bấm vào timeline để tua. Tách hai đầu đoạn cần bỏ, chọn phần giữa rồi bấm Xóa đoạn. Ctrl+Z để hoàn tác.',
     'Tư liệu → Cắt đuôi TikTok. So sánh hai khung hình rồi đặt mốc đầu tiên cần bỏ. Chỉ áp dụng cho màn hình kết của video đã nhập.',
-    'Tải ảnh Instagram nhận link bài ảnh công khai /p/… và lưu vào một thư mục mới trong Exports. Không cần mở dự án.',
+    'Tải Instagram nhận link bài công khai /p/… hoặc /reel/…; lưu ảnh/video công khai tìm được, từng tệp hoặc ZIP. Không cần mở dự án.',
     'Chạy SETUP-AI.cmd một lần để cài Whisper, Piper và Ollama. Phụ đề nhập SRT dùng mốc video gốc. Có thể tự thêm câu.',
     'Chọn ngôn ngữ rồi dịch. Kiểm tra từng câu và bấm biểu tượng mic để gắn bản thu riêng. Lồng tiếng AI hỗ trợ tiếng Việt và Anh.',
     'Khung dựng phát tiếng gốc. Dùng Dựng và nghe bản phối để kiểm tra đúng giọng đọc, vị trí chữ và âm lượng trong MP4. Mỗi lần tạo một tệp mới.',
@@ -485,39 +485,45 @@ function row(...nodes){
   box.append(...nodes)
   return box
 }
+function downloadLink(url,name,label){
+  const a=el('a',label||'Lưu '+name,'file-download')
+  a.href=url;a.download=name;return a
+}
+function savedMediaDialog(data,again){
+  working=false
+  const list=el('div',undefined,'photos')
+  for(const item of data.files){
+    const name=item.file
+    const detail=item.kind==='image'?item.width+' × '+item.height:(item.size||'Video')+' · '+fmt(item.duration)
+    list.append(row(el('span',name,'grow'),el('small',detail),downloadLink('downloads/'+data.folder+'/'+name,name,'Lưu')))
+  }
+  const controls=row(
+    ...(data.archive?[downloadLink('downloads/'+data.folder+'/'+data.archive,data.archive,'Lưu tất cả (ZIP)')]:[]),
+    btn('Mở thư mục',()=>api('folder',{album:data.folder}),'','folder'),btn('Tải link khác',again))
+  dialog('Đã lưu '+data.files.length+' tệp',list,
+    el('small',data.failed?'Không tải được '+data.failed+' mục trong bài.':'Các tệp hợp lệ đã được lưu nguyên byte.'),
+    ...(data.cover_only?[el('small','Trang có thể chỉ cung cấp ảnh bìa; chưa thể xác nhận đã đủ toàn bộ album.','warning')]:[]),
+    el('p',(info?.folder||'Exports')+' / '+data.folder),controls)
+}
 function instagramForm(value='',error=''){
-  const input=el('input')
-  input.id='postLink';input.type='url';input.maxLength=2048
-  input.placeholder='https://www.instagram.com/p/…'
-  input.setAttribute('aria-label','Link bài ảnh Instagram')
-  input.value=value
-  const message=el('small',error,'warning')
-  message.setAttribute('role','status')
-  const submit=btn('Tải ảnh',async()=>{
+  if(webMode){
+    const link=el('a','Tải bản PC từ GitHub');link.href='https://github.com/adumaVn007/VideoEditApp';link.target='_blank';link.rel='noopener noreferrer'
+    return dialog('Tải ảnh / video Instagram',el('p','GitHub Pages chỉ chạy giao diện. Link bài /p/…, /reel/… hoặc /share/… cần backend Python để đọc album công khai.'),el('p','Nếu có URL tệp ảnh/video trực tiếp cho phép CORS, sử dụng Tải tệp từ URL. Nếu không, tải bằng chức năng chính thức của Instagram rồi nhập tệp vào ứng dụng.'),row(btn('Tải tệp từ URL',()=>directDownloadForm()),link))
+  }
+  const input=el('input');input.id='postLink';input.type='url';input.maxLength=8192
+  input.placeholder='https://www.instagram.com/p/…';input.style.width='100%'
+  input.setAttribute('aria-label','Link bài Instagram');input.value=value
+  const message=el('small',error,'warning');message.setAttribute('role','status')
+  const submit=btn('Tải ảnh và video',async()=>{
     if(working)return
     const url=input.value.trim()
-    if(!url){message.textContent='Hãy dán link bài ảnh.';input.focus();return}
-    progress('Tải ảnh Instagram','Đang kết nối…',()=>api('cancel'))
-    try{
-      const data=await perform('instagram',{url})
-      working=false
-      const list=el('div',undefined,'photos')
-      for(const [i,photo] of data.photos.entries()){
-        list.append(row(el('span','Ảnh '+(i+1),'grow'),el('b',photo.width+' × '+photo.height),el('small',photo.file.split('.').at(-1).toUpperCase())))
-      }
-      const open=btn('Mở thư mục ảnh',async()=>{
-        try{await api('folder',{album:data.folder})}
-        catch(e){locationLine.textContent=e.message}
-      },'accent','folder')
-      const locationLine=el('p',info.folder+' / '+data.folder)
-      dialog('Đã lưu '+data.photos.length+' ảnh',list,
-        el('small',data.failed?'Có '+data.failed+' ảnh tải không thành công.':'Chỉ gồm ảnh tìm thấy trên trang công khai.'),
-        locationLine,row(open,btn('Tải bài khác',()=>instagramForm())))
-    }catch(e){working=false;instagramForm(url,e.message)}
+    if(!url){message.textContent='Hãy dán link bài Instagram.';input.focus();return}
+    progress('Tải Instagram','Đang kết nối…',()=>api('cancel'))
+    try{savedMediaDialog(await perform('instagram_media',{url}),()=>instagramForm())}
+    catch(e){working=false;instagramForm(url,e.message)}
   },'accent','download')
   input.onkeydown=e=>{if(e.key==='Enter')submit.click()}
-  dialog('Tải ảnh Instagram',el('p','Dán link bài ảnh công khai hoặc link trực tiếp đến ảnh trên CDN Instagram. Ứng dụng chọn độ phân giải cao nhất tìm được cho từng ảnh và lưu nguyên tệp.'),
-    row(input,submit),message,el('small','Chỉ tải ảnh bạn có quyền sử dụng. Link được gửi đến Instagram. Không cần đăng nhập.'))
+  dialog('Tải ảnh / video Instagram',el('p','Dán link bài công khai, Reel, link chia sẻ hoặc link tệp CDN. Lưu ảnh và video mà trang công khai cung cấp ở độ phân giải cao nhất tìm được.'),input,submit,message,el('small','Chỉ tải tư liệu có quyền sử dụng. Không hỗ trợ bài riêng tư, đăng nhập hoặc DRM.'))
   input.focus()
 }
 $('instagram').onclick=()=>{v.pause();instagramForm()}

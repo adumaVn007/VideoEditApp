@@ -350,6 +350,27 @@ def merge_videos(p,folder):
     return dict(id=key,**result)
 
 def run(kind,p,folder):
+    if kind=="import_download":
+        import hashlib
+        from downloads import inspect_file
+        if not re.fullmatch(r"Download-[0-9a-f]{12}",p["folder"]) or not re.fullmatch(r"Media-01\.(?:mp4|mov|webm|mkv|avi|flv)",p["file"]):
+            raise ValueError("Tệp đã tải không hợp lệ.")
+        source=OUTPUT/p["folder"]/p["file"]
+        info=inspect_file(source)
+        if info["kind"]!="video":raise ValueError("Tệp không phải video.")
+        target=folder/"imported";digest=hashlib.sha256()
+        with source.open("rb") as reader,target.open("xb") as out:
+            for chunk in iter(lambda:reader.read(1024*1024),b""):
+                digest.update(chunk);out.write(chunk)
+        key=digest.hexdigest()
+        if not (MEDIA/key).exists():target.rename(MEDIA/key)
+        return dict(id=key,**info)
+    if kind=="save_direct":
+        from downloads import save_direct
+        return save_direct(p["url"],folder)
+    if kind=="instagram_media":
+        from social import download_instagram
+        return download_instagram(p["url"],folder)
     if kind=="download":
         from downloads import download_video
         return download_video(p["url"],folder)

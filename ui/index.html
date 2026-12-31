@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VideoEditApp</title><link rel="icon" href="mark.svg"><link rel="stylesheet" href="style.css?v=20261228-1"></head>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VideoEditApp</title><link rel="icon" href="mark.svg"><link rel="stylesheet" href="style.css?v=20270101-1"></head>
 <body>
 <header><div class="brand"><img src="mark.svg">VideoEditApp</div><span class="vline"></span><input id="title" maxlength="90" aria-label="Tên dự án" placeholder="Dự án chưa đặt tên"><span class="grow"></span><button id="help" data-i="help" title="Hướng dẫn"></button><button id="open" data-i="folder">Mở dự án</button><button id="save" data-i="save" class="need">Lưu</button><button class="accent need" id="export" data-i="export">Xuất video</button></header>
 <main>
@@ -9,7 +9,7 @@
 <button class="upload" id="pick"><span data-i="import"></span><b>Nhập video</b><small>Chọn tệp hoặc kéo thả vào đây</small></button>
 <input type="file" hidden id="file" accept="video/*,.mkv,.mov">
 <button id="mergeVideos" data-i="film">Ghép nhiều video</button><input type="file" hidden id="mergeFiles" accept="video/*,.mkv,.mov" multiple><button id="batchRender" data-i="export">Xuất hàng loạt</button><button id="standaloneTts" data-i="mic">TTS độc lập / SRT → WAV</button>
-<button id="downloadVideo" data-i="download">Tải video từ URL trực tiếp</button><button id="apiSettings" data-i="help">Kết nối AI / API</button><button id="instagram" data-i="photo">Tải ảnh Instagram</button>
+<button id="downloadVideo" data-i="download">Tải tệp từ URL</button><button id="apiSettings" data-i="help">Kết nối AI / API</button><button id="instagram" data-i="photo">Tải ảnh / video Instagram</button>
 <button class="soft need" id="outro" data-i="split" title="Tìm và cắt màn hình logo cuối video đã nhập">Cắt đuôi TikTok</button>
 <div class="row"><h3>Trong dự án</h3><span id="total" class="count">0</span></div>
 <div id="asset"></div>
@@ -89,4 +89,4 @@
 </footer>
 <div id="toast" hidden role="status"></div>
 <dialog id="modal"><button id="close" data-i="x" title="Đóng"></button><div id="content"></div></dialog>
-<script src="effects.js?v=20261228-1"></script><script src="browser.js?v=20261228-1"></script><script src="app.js?v=20261228-1"></script><script src="editor-tools.js?v=20261228-1"></script></body></html>
+<script src="effects.js?v=20270101-1"></script><script src="browser.js?v=20270101-1"></script><script src="app.js?v=20270101-1"></script><script src="editor-tools.js?v=20270101-1"></script></body></html>

@@ -17,7 +17,8 @@ Bản cập nhật giữ nguyên timeline, giao diện riêng của VideoEditApp
 | WAV lời đọc theo timeline / TTS độc lập từ text hoặc SRT | Piper hoặc bản thu | Không |
 | Ghép 2–20 video thành nguồn mới, sắp thứ tự | FFmpeg | Không |
 | Xuất hàng loạt bản lưu, hủy và xem kết quả từng bản | Có | Không |
-| Tải video bằng URL HTTPS tệp trực tiếp (tối đa 2 GiB) | Có | Không |
+| Tải ảnh/video bằng URL tệp HTTPS | Ảnh 32 MiB, video 2 GiB | Ảnh 32 MiB, video 256 MiB; nguồn cho phép CORS |
+| Tải album ảnh/video Instagram công khai, Reel, link chia sẻ | Có, tùy dữ liệu công khai | Cần backend |
 
 **Hiệu ứng:** nhập video và mở tab Hiệu ứng bên phải. Tọa độ X/Y và kích thước vùng/logo tính theo phần trăm **khung xuất sau cắt khung và lật**, không phải khung video gốc. Có thể thêm tối đa 6 vùng che và 6 logo. Đặt khung/tỷ lệ trước khi vẽ; nếu đổi tỷ lệ sau đó nên kiểm tra lại vùng. Nút đặt lại có thể hoàn tác. Màu và cỡ chữ phụ đề của bản xem trước Canvas và bản xuất FFmpeg/libass dùng chung thông số; do khác engine/font cài đặt nên nét, xuống dòng, viền và vùng làm mờ có thể hơi khác. Hãy kiểm tra bản xuất cuối cùng. Chèn chữ chuyển động là chuyển động đơn giản, không phải hiệu ứng dựng phim keyframe.
 
@@ -27,7 +28,7 @@ Bản cập nhật giữ nguyên timeline, giao diện riêng của VideoEditApp
 
 **Ghép video:** nhập nhiều video và sắp thứ tự; tạo một nguồn mới H.264 30 fps với khung của video đầu, thêm viền đen nếu khác tỷ lệ và tiếng im lặng nếu thiếu âm thanh. Các nguồn cũ không đổi. Khi cần giữ chính xác tốc độ khung hình gốc hoặc HDR, không dùng chế độ ghép này. **Xuất hàng loạt:** chọn các bản đã lưu, xuất từng MP4 lần lượt, có hủy và danh sách thành công/lỗi.
 
-**Tải video:** chỉ chấp nhận URL trực tiếp trả về tệp video HTTPS công khai (MP4/MOV, WebM/MKV, AVI, FLV), không tải qua trang xem, không dùng tài khoản/cookie, không vượt hạn chế hay DRM. Sau khi kiểm tra video, mở thành bản dựng mới. Chỉ dùng nội dung có quyền sử dụng. Chưa tích hợp tự đăng YouTube (cần OAuth và quyền tài khoản) hoặc clone giọng thực (cần lựa chọn mô hình, kiểm tra giấy phép và mẫu giọng có sự đồng ý). Hộp kết nối AI/API hiển thị hướng dẫn thiết lập hiện có và link YouTube Studio, không lưu khóa bí mật hay tự đăng.
+**Tải tệp từ URL:** chấp nhận URL trực tiếp trả về JPG, PNG, WebP hoặc video HTTPS công khai (MP4/MOV, WebM/MKV, AVI, FLV). Bản PC lưu nguyên tệp vào thư mục riêng trong Exports; chọn Lưu để tải về thiết bị hoặc Mở để dựng (video). Bản web tải khi máy chủ nguồn cho phép CORS và trình duyệt đọc được định dạng; bấm Lưu tệp để lưu qua trình duyệt. Không tải qua trang xem, không dùng tài khoản/cookie, không vượt hạn chế hay DRM. Chỉ dùng nội dung có quyền sử dụng. Chưa tích hợp tự đăng YouTube (cần OAuth và quyền tài khoản) hoặc clone giọng thực (cần lựa chọn mô hình, kiểm tra giấy phép và mẫu giọng có sự đồng ý). Hộp kết nối AI/API hiển thị hướng dẫn thiết lập hiện có và link YouTube Studio, không lưu khóa bí mật hay tự đăng.
 
 ## Sử dụng trên web
 
@@ -36,7 +37,7 @@ Mở [VideoEditApp Web](https://adumavn007.github.io/VideoEditApp/) trong Chrome
 - Không cần cài đặt: nhập video từ thiết bị, xem trước, tua/tách/xóa đoạn, cắt đuôi thủ công, hoàn tác/làm lại, chỉnh phụ đề, nhập và xuất SRT.
 - Lưu bản dựng và bản sao video bằng IndexedDB, riêng cho trình duyệt và địa chỉ web đang dùng. Không gửi video lên GitHub. Xóa dữ liệu trang hoặc dùng chế độ riêng tư có thể làm mất bản lưu; giữ video nguồn riêng. Bản web không chia sẻ kho dữ liệu với bản PC.
 - Xuất WebM thử nghiệm bằng MediaRecorder (30 fps, tối đa 10 phút, khoảng 4K). Tốc độ theo thời gian thực, giữ tab hiển thị. Đây không phải xuất chính xác từng khung hình: cần xem lại ranh giới cắt, phụ đề và âm thanh; trình duyệt quyết định codec. Để xuất MP4 và xử lý chuyên sâu dùng bản PC.
-- Nhận diện Whisper, dịch Ollama, lồng tiếng Piper/bản thu, OCR, WAV, TTS độc lập, ghép video, xuất hàng loạt, tải URL trực tiếp, nhận diện đuôi TikTok tự động, tải ảnh Instagram và Video hot 6 giờ vẫn cần bản PC. Nút không hỗ trợ bị vô hiệu hóa. Không có máy chủ AI công cộng.
+- Nhận diện Whisper, dịch Ollama, lồng tiếng Piper/bản thu, OCR, WAV, TTS độc lập, ghép video, xuất hàng loạt, nhận diện đuôi TikTok tự động, tải từ link bài Instagram và Video hot 6 giờ vẫn cần bản PC. Tải URL tệp trực tiếp hoạt động khi nguồn cho phép CORS; nút Instagram giải thích cách dùng thay vì bị khóa. Không có máy chủ AI công cộng.
 
 ## Bắt đầu
 
@@ -53,15 +54,16 @@ Mở [VideoEditApp Web](https://adumavn007.github.io/VideoEditApp/) trong Chrome
 3. So sánh **Giữ lại** với **Bỏ từ đây**. Chọn **Cắt đuôi** khi đã thấy ranh giới mong muốn. Đóng cửa sổ để bỏ qua. **Ctrl+Z** hoàn tác, **Ctrl+Y** làm lại. Có thể cắt qua nhiều đoạn đã tách.
 4. Kiểm tra câu thoại cuối, lưu dự án và chọn **Xuất video**. Thao tác chỉ cắt màn hình kết, giữ nguyên tệp nguồn và không xóa logo chèn trên nội dung. Nếu đường cắt đi qua một câu, hãy sửa lại lời hoặc bản thu cho khớp.
 
-## Tải ảnh Instagram
+## Tải ảnh / video Instagram
 
-1. Chọn **Tư liệu → Tải ảnh Instagram**. Có thể thực hiện khi chưa nhập video.
-2. Dán link bài ảnh công khai dạng https://www.instagram.com/p/…/ rồi chọn **Tải ảnh**. Link chia sẻ cần chuyển hướng trực tiếp tới bài ảnh. Với link ảnh trực tiếp từ CDN Instagram, ứng dụng lưu đúng phiên bản trong link đó.
-3. Chọn **Mở thư mục ảnh**. Mỗi lần tải tạo thư mục riêng trong Exports, có tên tệp chứa số thứ tự và kích thước thật. Ảnh được lưu nguyên byte, không phóng to hoặc nén lại. Ảnh tải về nằm ngoài timeline.
+1. Trên bản PC, chọn **Tư liệu → Tải ảnh / video Instagram**. Có thể thực hiện khi chưa nhập video.
+2. Trong Instagram, chọn Chia sẻ → Copy link. Dán link /p/…, /reel/…, /tv/… hoặc /share/… công khai. Nếu link chia sẻ không chuyển tới bài, mở link rồi sao chép đường dẫn bài gốc. Link tệp trực tiếp của CDN Instagram cũng được chấp nhận.
+3. Bấm **Tải ảnh và video**. Ứng dụng lưu ảnh/video tương ứng với từng mục công khai trong album, giữ thứ tự và byte gốc (không upscale, không nén lại). Bấm **Lưu** từng tệp hoặc **Lưu tất cả (ZIP)** nếu có đủ dung lượng; **Mở thư mục** để xem kết quả trong Exports.
+4. Nếu thiếu mục, giao diện báo số mục không tải được. Nếu chỉ có ảnh bìa và không có dữ liệu album, giao diện cảnh báo không xác nhận được toàn bộ album. Một Reel chỉ có ảnh bìa không được tính là video đã tải.
 
-Ứng dụng đọc trang công khai và thông tin ảnh Instagram cung cấp, chọn bản có nhiều điểm ảnh nhất tìm được cho từng ảnh. Hỗ trợ JPEG, PNG và WebP tối đa 32 MiB mỗi ảnh. Với album, chỉ lấy các ảnh tìm thấy trong dữ liệu công khai, bỏ qua phần tử video đã nhận diện. Nếu trang chỉ trả ảnh bìa thì có thể chỉ tải được ảnh bìa. Chất lượng phụ thuộc vào phiên bản Instagram cho phép truy cập. Không bảo đảm bằng tệp gốc trên máy người đăng.
+Ảnh hỗ trợ JPEG, PNG, WebP tối đa 32 MiB; video hỗ trợ tệp công khai tối đa 2 GiB mỗi video. Chọn phiên bản có độ phân giải cao nhất tìm được từ thông tin trang cung cấp; không bảo đảm bằng tệp gốc của người đăng. Link riêng tư, yêu cầu đăng nhập, bị giới hạn truy cập, DRM hoặc link hết hạn không được hỗ trợ. Không sử dụng cookie tài khoản. Chỉ tải nội dung có quyền sử dụng.
 
-Yêu cầu mạng chỉ gửi đến Instagram và CDN của Meta cho chức năng này. Không dùng cookie tài khoản, không lưu link trong dự án, không gửi video đang dựng. Nếu bài riêng tư, cần đăng nhập, bị giới hạn truy cập hoặc link hết hạn, hãy thử lại với link bài công khai hợp lệ. Chỉ dùng nội dung bạn có quyền sử dụng.
+**Lưu ý điện thoại:** GitHub Pages là web tĩnh, không có backend để đọc link bài Instagram. Trên điện thoại vẫn có thể dùng Tải tệp từ URL nếu có link ảnh/video trực tiếp và nguồn cho phép CORS. Để đọc link bài Instagram trên web cần triển khai backend riêng; bản PC đang chạy trên máy đó, không tự mở cổng ra Internet. Chưa tích hợp tải từ trang xem TikTok/YouTube; dùng tính năng tải chính thức (nếu có) rồi nhập tệp hoặc URL trực tiếp có quyền sử dụng.
 
 ## Quy trình dựng
 

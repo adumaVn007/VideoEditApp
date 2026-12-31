@@ -277,6 +277,99 @@ class Tests(unittest.TestCase):
         for item,raw in zip(out["photos"],[large,small]):
             self.assertEqual((media.OUTPUT/out["folder"]/item["file"]).read_bytes(),raw)
 
+    def test_instagram_mixed_album_downloads(self):
+        import social,zipfile
+        base="https://scontent.cdninstagram.com/"
+        raw=subprocess.check_output([self.ff,"-v","error","-f","lavfi","-i","testsrc2=size=160x120:rate=1:duration=1","-frames:v","1","-c:v","mjpeg","-f","image2pipe","-"])
+        video=self.source.read_bytes()
+        page=('<script type="application/json">'+json.dumps({"code":"AlbumCode","carousel_media":[
+            {"display_url":base+"photo","dimensions":{"width":160,"height":120}},
+            {"media_type":2,"video_versions":[{"url":base+"movie","width":320,"height":180}]},
+            {"media_type":2}
+        ]})+'</script>').encode()
+        def get(url,image=False):
+            if image:return raw
+            self.assertEqual(url,"https://www.instagram.com/p/AlbumCode/")
+            return page
+        def get_video(url,target,validator=None):
+            self.assertEqual(url,base+"movie");target.write_bytes(video)
+            return "","video/mp4"
+        with patch.object(social,"fetch",side_effect=get),patch("downloads.fetch_file",side_effect=get_video),tempfile.TemporaryDirectory(dir=media.ROOT) as tmp:
+            result=social.download_instagram("https://instagram.com/p/AlbumCode/?igsh=abc",Path(tmp))
+        self.assertEqual(result["failed"],1)
+        self.assertFalse(result["cover_only"])
+        self.assertEqual([f["kind"] for f in result["files"]],["image","video"])
+        self.assertEqual([f["file"] for f in result["files"]],["Instagram-01.jpg","Instagram-02.mp4"])
+        for f,expected in zip(result["files"],(raw,video)):
+            with urlopen(self.url+"downloads/"+result["folder"]+"/"+f["file"]) as r:
+                self.assertIn("attachment",r.headers["Content-Disposition"])
+                self.assertEqual(r.read(),expected)
+        with zipfile.ZipFile(media.OUTPUT/result["folder"]/result["archive"]) as z:
+            self.assertEqual(z.namelist(),["Instagram-01.jpg","Instagram-02.mp4"])
+            self.assertEqual(z.read("Instagram-02.mp4"),video)
+        with self.assertRaises(HTTPError):urlopen(self.url+"downloads/"+result["folder"]+"/../sample.mp4")
+
+    def test_reel_metadata_and_share_redirect(self):
+        import social,io
+        from email.message import Message
+        h=Message();h["Location"]="https://www.instagram.com/share/reel/Next/"
+        h2=Message();h2["Location"]="https://www.instagram.com/reel/ReelCode/?igsh=discard"
+        with patch.object(social,"build_opener") as opener:
+            opener.return_value.open.side_effect=[HTTPError("https://www.instagram.com/share/reel/First/",302,"Found",h,io.BytesIO()),HTTPError("https://www.instagram.com/share/reel/Next/",302,"Found",h2,io.BytesIO())]
+            self.assertEqual(social.post_link("https://instagram.com/share/reel/First/?igsh=abc"),("https://www.instagram.com/reel/ReelCode/","ReelCode"))
+        with patch.object(social,"fetch",return_value=b'<meta property="og:video" content="https://scontent.cdninstagram.com/movie"><meta property="og:image" content="https://scontent.cdninstagram.com/cover">'):
+            photos,videos,album=social.media_groups("https://instagram.com/reel/ReelCode/")
+            self.assertEqual(photos,{})
+            self.assertIn("https://scontent.cdninstagram.com/movie",videos[1])
+        with patch.object(social,"fetch",return_value=b'<meta property="og:image" content="https://scontent.cdninstagram.com/cover">'):
+            photos,videos,_=social.media_groups("https://instagram.com/reel/ReelCode/")
+            self.assertEqual(photos,{})
+            self.assertEqual(videos,{1:{}})
+
+    def test_save_direct_image_and_bad_response(self):
+        import downloads,io,email
+        raw=subprocess.check_output([self.ff,"-v","error","-f","lavfi","-i","testsrc2=size=100x100:rate=1:duration=1","-frames:v","1","-c:v","mjpeg","-f","image2pipe","-"])
+        def response(data,ctype,length=None):
+            r=io.BytesIO(data);r.headers=email.message.Message()
+            r.headers["Content-Type"]=ctype
+            r.headers["Content-Length"]=str(len(data) if length is None else length)
+            r.geturl=lambda:"https://example.org/photo.jpg"
+            return r
+        for data,ctype,length,valid in [(raw,"image/jpeg",None,True),(b"<html>login</html>","text/html",None,False),
+                (b"<html>login</html>","image/jpeg",None,False),(raw,"image/jpeg",len(raw)+1,False)]:
+            with tempfile.TemporaryDirectory(dir=media.ROOT) as tmp,patch.object(downloads,"validate_url",side_effect=lambda x:x),patch.object(downloads.urllib.request,"build_opener") as opener:
+                opener.return_value.open.return_value=response(data,ctype,length)
+                if not valid:
+                    with self.assertRaises(ValueError):downloads.save_direct("https://example.org/photo.jpg",Path(tmp))
+                else:
+                    out=downloads.save_direct("https://example.org/photo.jpg",Path(tmp))
+                    self.assertEqual(out["files"][0]["width"],100)
+                    with urlopen(self.url+"downloads/"+out["folder"]+"/Media-01.jpg") as r:
+                        self.assertEqual(r.headers.get_content_type(),"image/jpeg");self.assertEqual(r.read(),raw)
+
+    def test_save_direct_original_and_import(self):
+        import downloads,io,email
+        raw=self.source.read_bytes()
+        response=io.BytesIO(raw)
+        response.headers=email.message.Message()
+        response.headers["Content-Type"]="video/mp4";response.headers["Content-Length"]=str(len(raw))
+        response.geturl=lambda:"https://example.org/movie.mp4"
+        with tempfile.TemporaryDirectory(dir=media.ROOT) as tmp,patch.object(downloads,"validate_url",side_effect=lambda x:x),patch.object(downloads.urllib.request,"build_opener") as opener:
+            opener.return_value.open.return_value=response
+            result=downloads.save_direct(response.geturl(),Path(tmp))
+        item=result["files"][0]
+        self.assertEqual(item["file"],"Media-01.mp4")
+        self.assertEqual(item["bytes"],len(raw))
+        path="downloads/"+result["folder"]+"/"+item["file"]
+        with urlopen(Request(self.url+path,headers={"Range":"bytes=0-15"})) as r:
+            self.assertEqual(r.status,206);self.assertEqual(r.read(),raw[:16])
+        with urlopen(self.url+path) as r:self.assertEqual(r.read(),raw)
+        with tempfile.TemporaryDirectory(dir=media.ROOT) as tmp:
+            opened=media.run("import_download",dict(folder=result["folder"],file=item["file"]),Path(tmp))
+        self.assertEqual(opened["id"],self.p["id"])
+        self.assertEqual((media.OUTPUT/result["folder"]/item["file"]).read_bytes(),raw)
+        with self.assertRaises(ValueError):app.start("import_download",dict(folder="../Media",file="x"))
+
     def test_instagram_public_metadata_and_validation(self):
         import social
         page=b'<meta content="https://scontent.fbcdn.net/a?a=1&amp;b=2" property="og:image">'

@@ -15,12 +15,16 @@ last_seen=time.monotonic()
 
 def start(kind,p):
     global job,worker
-    if kind not in ("transcribe","translate","render","outro","instagram","voice","merge","scan","tts","download"):
+    if kind not in ("transcribe","translate","render","outro","instagram","voice","merge","scan","tts","download","save_direct","instagram_media","import_download"):
         raise ValueError("Tác vụ không xác định.")
-    if kind in ("instagram","download"):
-        if not isinstance(p,dict) or not isinstance(p.get("url"),str) or len(p["url"])>2048:
+    if kind in ("instagram","download","save_direct","instagram_media"):
+        if not isinstance(p,dict) or not isinstance(p.get("url"),str) or len(p["url"])>8192:
             raise ValueError("Link không hợp lệ.")
         p={"url":p["url"]}
+    elif kind=="import_download":
+        if not isinstance(p,dict) or not re.fullmatch(r"Download-[0-9a-f]{12}",str(p.get("folder",""))) or not re.fullmatch(r"Media-01\.(?:mp4|mov|webm|mkv|avi|flv)",str(p.get("file",""))):
+            raise ValueError("Tệp đã tải không hợp lệ.")
+        p={k:p[k] for k in ("folder","file")}
     elif kind=="tts":
         from media import standalone_voice
         standalone_voice(p)
@@ -113,7 +117,7 @@ def api(path,d):
     if path=="folder":
         folder=OUTPUT
         if "album" in d:
-            if not re.fullmatch(r"Instagram-[0-9a-f]{12}",d["album"]):
+            if not re.fullmatch(r"(?:Instagram|Download)-[0-9a-f]{12}",d["album"]):
                 raise ValueError("Tên thư mục không hợp lệ.")
             folder=OUTPUT/d["album"]
             if not folder.is_dir():
@@ -180,11 +184,16 @@ class Handler(BaseHTTPRequestHandler):
             elif re.fullmatch("exports/VideoEdit-[a-f0-9]{16}[.]mp4",path):
                 file=OUTPUT/path[8:]
                 typ="video/mp4"
+            elif re.fullmatch(r"downloads/(?:Instagram|Download)-[a-f0-9]{12}/(?:(?:Instagram|Media)-[0-9]{2}(?:-[0-9]{1,5}x[0-9]{1,5})?\.(?:jpg|png|webp|mp4|mov|webm|mkv|avi|flv)|Album\.zip)",path):
+                file=OUTPUT/path[len("downloads/"):]
+                typ={"jpg":"image/jpeg","png":"image/png","webp":"image/webp","mp4":"video/mp4","mov":"video/quicktime","webm":"video/webm","mkv":"video/x-matroska","avi":"video/x-msvideo","flv":"video/x-flv","zip":"application/zip"}[file.suffix[1:]]
             else:
                 return self.send_error(404)
             size=file.stat().st_size
             start,end=0,size-1
             extra={"Accept-Ranges":"bytes"}
+            if path.startswith("downloads/"):
+                extra["Content-Disposition"]='attachment; filename="'+file.name+'"'
             r=re.fullmatch(r"bytes=(\d+)-(\d*)",self.headers.get("Range",""))
             if r:
                 start=int(r[1])

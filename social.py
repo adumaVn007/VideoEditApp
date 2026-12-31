@@ -69,13 +69,13 @@ def valid_url(url, image=False):
         return False
     try:
         u = urlsplit(url)
-        if u.scheme != "https" or u.username is not None or u.port not in (None, 443):
+        if u.scheme != "https" or u.username is not None or u.password is not None or u.port not in (None, 443):
             return False
         host = u.hostname or ""
         if not re.fullmatch(r"[a-z0-9.-]+",host):
             return False
         if image:
-            return host.endswith((".cdninstagram.com", ".fbcdn.net"))
+            return host in ("cdninstagram.com","fbcdn.net") or host.endswith((".cdninstagram.com", ".fbcdn.net"))
         return host in ("instagram.com","www.instagram.com","m.instagram.com")
     except ValueError:
         return False
@@ -134,7 +134,7 @@ class PostPage(HTMLParser):
             self.meta[attrs.get("property") or attrs.get("name")] = attrs.get("content","")
 
     def handle_data(self, data):
-        if self.script and ("image_versions2" in data or "display_url" in data or "shortcode_media" in data):
+        if self.script and ("image_versions2" in data or "display_url" in data or "shortcode_media" in data or "video_versions" in data or "video_url" in data or "carousel_media" in data):
             self.scripts.append(data.strip())
 
     def handle_endtag(self, tag):
@@ -183,14 +183,24 @@ def variants(item):
     return values
 
 
-def collect(html, code, groups):
+def video_variants(item):
+    dims=item.get("dimensions") or {}
+    values=[(item.get("video_url"),dims.get("width"),dims.get("height"))]
+    for row in item.get("video_versions") or []:
+        values.append((row.get("url"),row.get("width"),row.get("height")))
+    return values
+
+def is_video(item):
+    return item.get("is_video") or item.get("media_type")==2 or item.get("__typename")=="GraphVideo" or item.get("video_versions") or item.get("video_url")
+
+def collect(html, code, groups, videos=None):
     page = PostPage()
     page.feed(html.decode("utf8","replace"))
-    def add(index, values):
+    def add(index, values, target=groups):
         for url,w,h in values:
             if valid_url(url,True):
                 area = int(w or 0)*int(h or 0) if all(str(x).isdigit() and len(str(x))<=6 for x in (w,h)) else 0
-                group = groups.setdefault(index,{})
+                group = target.setdefault(index,{})
                 group[url] = max(area,group.get(url,0))
     album = video = False
     for script in page.scripts:
@@ -199,59 +209,85 @@ def collect(html, code, groups):
             if children:
                 album = True
                 for idx,child in enumerate(children[:20],1):
-                    add(idx,variants(child))
-            elif obj.get("is_video") or obj.get("media_type")==2 or obj.get("__typename")=="GraphVideo":
+                    if is_video(child):
+                        if videos is not None:
+                            videos.setdefault(idx,{})
+                            add(idx,video_variants(child),videos)
+                    else:
+                        if videos is not None:groups.setdefault(idx,{})
+                        add(idx,variants(child))
+            elif is_video(obj):
                 video = True
+                if videos is not None:
+                    videos.setdefault(1,{})
+                    add(1,video_variants(obj),videos)
             else:
                 add(1,variants(obj))
     tags = page.meta
-    if not album and not video and not tags.get("og:video") and not tags.get("og:type","").startswith("video"):
+    video_meta=tags.get("og:video:secure_url") or tags.get("og:video:url") or tags.get("og:video")
+    if not album and (video_meta or tags.get("og:type","").startswith("video")):
+        video=True
+        if videos is not None:
+            videos.setdefault(1,{})
+            add(1,[(video_meta,tags.get("og:video:width"),tags.get("og:video:height"))],videos)
+    if not album and not video:
         add(1,page.covers)
         add(1,[(tags.get("og:image"),tags.get("og:image:width"),tags.get("og:image:height"))])
     return album,video
 
 
-def photo_groups(link):
-    if valid_url(link,True):
-        return {1:{link:0}}
+def post_link(link):
     if not valid_url(link):
-        raise ValueError("Hãy dán link https://www.instagram.com/p/… của bài ảnh công khai.")
-    path = urlsplit(link).path
-    if re.fullmatch(r"/share/(?:p/)?[A-Za-z0-9_-]{3,64}/?",path):
+        raise ValueError("Hãy dán link Instagram công khai dạng /p/… hoặc /reel/…")
+    path=urlsplit(link).path
+    for _ in range(4):
+        match=re.fullmatch(r"/(?:[A-Za-z0-9_.]+/)?(p|reel|tv)/([A-Za-z0-9_-]{3,40})/?",path)
+        if match and not path.startswith("/share/"):return "https://www.instagram.com/"+match[1]+"/"+match[2]+"/",match[2]
+        if not re.fullmatch(r"/share/(?:(?:p|reel|tv)/)?[A-Za-z0-9_-]{3,64}/?",path):break
+        url="https://www.instagram.com"+path
         try:
-            response = build_opener(ProxyHandler({}), NoRedirect()).open(
-                Request("https://www.instagram.com"+path),timeout=12)
+            response=build_opener(ProxyHandler({}),NoRedirect()).open(Request(url),timeout=12)
         except HTTPError as err:
             with err:
-                target = urljoin("https://www.instagram.com/",err.headers.get("Location",""))
+                target=urljoin(url,err.headers.get("Location",""))
                 if err.code not in (301,302,303,307,308) or not valid_url(target):
-                    raise ValueError("Hãy mở link chia sẻ rồi sao chép link bài /p/…")
-                path = urlsplit(target).path
+                    raise ValueError("Không mở được link chia sẻ Instagram.")
+                path=urlsplit(target).path
         else:
             response.close()
-            raise ValueError("Hãy mở link chia sẻ rồi sao chép link bài /p/…")
-    match = re.fullmatch(r"/(?:[A-Za-z0-9_.]+/)?p/([A-Za-z0-9_-]{3,40})/?",path)
-    if not match:
-        raise ValueError("Cần liên kết bài ảnh /p/… trên Instagram.")
-    code = match[1]
-    base = "https://www.instagram.com/p/"+code+"/"
-    groups = {}
-    album,video = collect(fetch(base),code,groups)
-    if not album and not video:
-        # A normal post page sometimes exposes only a cover in Open Graph.
-        extra = {}
+            break
+    raise ValueError("Hãy mở link chia sẻ rồi sao chép link bài /p/… hoặc /reel/…")
+
+def media_groups(link):
+    base,code=post_link(link)
+    groups,videos={},{}
+    album,movie=collect(fetch(base),code,groups,videos)
+    if not album and not movie:
+        extra,extra_videos={},{}
         try:
-            more,movie = collect(fetch(base+"embed/captioned/"),code,extra)
+            more,other_movie=collect(fetch(base+"embed/captioned/"),code,extra,extra_videos)
         except (ValueError,OSError):
-            more = movie = False
-        if more or movie:
-            groups = extra
+            more=other_movie=False
+        if more or other_movie:
+            groups,videos,album,movie=extra,extra_videos,more,other_movie
         elif extra:
             for url,area in extra.get(1,{}).items():
-                group = groups.setdefault(1,{})
-                group[url] = max(group.get(url,0),area)
-    if not groups:
-        raise ValueError("Không thấy ảnh công khai. Bài có thể chứa video, đã ẩn hoặc yêu cầu đăng nhập.")
+                group=groups.setdefault(1,{})
+                group[url]=max(area,group.get(url,0))
+    # A Reel/TV cover must never be described as a successfully downloaded video.
+    if "/reel/" in base or "/tv/" in base:
+        groups={}
+        videos.setdefault(1,{})
+        movie=True
+    if not groups and not videos:
+        raise ValueError("Không thấy tư liệu công khai. Bài có thể đã ẩn hoặc yêu cầu đăng nhập.")
+    return groups,videos,album
+
+def photo_groups(link):
+    if valid_url(link,True):return {1:{link:0}}
+    groups,_,_=media_groups(link)
+    groups={index:choices for index,choices in groups.items() if choices}
+    if not groups:raise ValueError("Không thấy ảnh công khai trong bài.")
     return groups
 
 
@@ -309,3 +345,71 @@ def download_photos(link, folder):
         (folder/item["file"]).rename(batch/item["file"])
     batch.rename(dest)
     return dict(folder=dest.name,photos=pending,failed=len(groups)-len(pending))
+
+def download_instagram(link,folder):
+    """Save original public photos and video files in their album order."""
+    import shutil,zipfile
+    from downloads import fetch_file,inspect_file
+    link=link.strip()
+    progress("Đang đọc nội dung Instagram công khai…")
+    if valid_url(link,True):
+        groups,videos,album={}, {},False
+        def cdn(url):
+            if not valid_url(url,True):raise ValueError("URL ngoài CDN Instagram.")
+        target=folder/"direct"
+        fetch_file(link,target,cdn)
+        info=inspect_file(target)
+        entries=[(1,target,info)]
+    else:
+        groups,videos,album=media_groups(link)
+        entries=[]
+        order=sorted(set(groups)|set(videos))
+        for i,index in enumerate(order,1):
+            progress(f"Đang tải mục {i} / {len(order)}…")
+            if index in videos:
+                for url,_ in sorted(videos[index].items(),key=lambda v:-v[1])[:5]:
+                    target=folder/f"video-{index}"
+                    try:
+                        def cdn(url):
+                            if not valid_url(url,True):raise ValueError("URL ngoài CDN Instagram.")
+                        fetch_file(url,target,cdn)
+                        info=inspect_file(target)
+                        if info["kind"]!="video":raise ValueError("URL không chứa video.")
+                        entries.append((index,target,info))
+                        break
+                    except (OSError,ValueError,subprocess.TimeoutExpired):
+                        target.unlink(missing_ok=True)
+            else:
+                best=None
+                for url,area in sorted(groups[index].items(),key=lambda v:-v[1])[:20]:
+                    if best and area and area<=best[0]:continue
+                    try:
+                        data=fetch(url,True)
+                        ext,w,h=verify_image(data)
+                    except (OSError,ValueError,subprocess.TimeoutExpired):continue
+                    if best is None or w*h>best[0]:best=(w*h,ext,w,h,data)
+                if best:
+                    _,ext,w,h,data=best
+                    target=folder/f"image-{index}";target.write_bytes(data)
+                    entries.append((index,target,dict(kind="image",ext=ext,width=w,height=h)))
+    if not entries:
+        raise ValueError("Không tải được ảnh/video hợp lệ. Instagram có thể chỉ cung cấp ảnh bìa, yêu cầu đăng nhập hoặc đã giới hạn truy cập.")
+    batch=folder/"files";batch.mkdir()
+    files=[]
+    for index,target,info in entries:
+        ext=info.pop("ext")
+        name=f"Instagram-{index:02}.{ext}"
+        files.append(dict(file=name,bytes=target.stat().st_size,**info))
+        target.rename(batch/name)
+    # ZIP is optional; don't fail successful individual downloads when disk is low.
+    archive=None
+    if len(files)>1 and shutil.disk_usage(batch).free>sum(f["bytes"] for f in files)+64*1024**2:
+        try:
+            with zipfile.ZipFile(batch/"Album.zip","w",compression=zipfile.ZIP_STORED) as z:
+                for f in files:z.write(batch/f["file"],f["file"])
+            archive="Album.zip"
+        except OSError:
+            (batch/"Album.zip").unlink(missing_ok=True)
+    dest=OUTPUT/("Instagram-"+uuid.uuid4().hex[:12]);batch.rename(dest)
+    return dict(folder=dest.name,files=files,failed=len(set(groups)|set(videos))-len(files) if groups or videos else 0,
+                archive=archive,cover_only=not album and bool(groups) and not videos)

@@ -224,21 +224,53 @@ $('standaloneTts').onclick=()=>{
     }catch(err){working=false;dialog('Chưa hoàn tất',el('p',err.message))}
   },'accent'))
 }
-$('downloadVideo').disabled=webMode
-$('downloadVideo').title=webMode?'Cần bản PC.':'Chỉ tải video qua URL tệp HTTPS trực tiếp.'
-$('downloadVideo').onclick=()=>{
-  if(!replaceOK())return
-  const input=el('input');input.type='url';input.placeholder='https://…/video.mp4';input.style.width='100%'
-  dialog('Tải video từ URL trực tiếp',el('p','Chỉ tải tệp bạn có quyền sử dụng. Không hỗ trợ link trang xem, đăng nhập, DRM hoặc vượt hạn chế tải của nền tảng. Giới hạn 2 GiB.'),input,btn('Tải và mở video',async()=>{
-    if(!input.value.trim())return toast('Nhập URL video.')
-    progress('Tải video','Đang kết nối…',()=>api('cancel'))
+let browserDownloadURL=null
+function directDownloadForm(value='',error=''){
+  if(browserDownloadURL){URL.revokeObjectURL(browserDownloadURL);browserDownloadURL=null}
+  const input=el('input');input.type='url';input.maxLength=8192;input.placeholder='https://…/photo.jpg hoặc video.mp4';input.style.width='100%';input.value=value
+  input.setAttribute('aria-label','URL tệp ảnh hoặc video')
+  const go=btn('Tải tệp',async()=>{
+    if(working)return
+    const url=input.value.trim()
+    if(!url)return toast('Nhập URL tệp.')
+    const controller=new AbortController()
+    progress('Tải tệp','Đang kết nối…',webMode?()=>controller.abort():()=>api('cancel'))
+    const timer=webMode?setTimeout(()=>controller.abort(),180000):null
     try{
-      const meta=await perform('download',{url:input.value.trim()})
-      await mount({...meta,title:'Video đã tải',name:'Video đã tải.mp4',clips:[[0,meta.duration]],cues:[],target:'vi',voice:'none',original:100,dub:90,burn:true})
-      done();toast('Video đã được tải và kiểm tra.')
-    }catch(err){working=false;dialog('Chưa tải được video',el('p',err.message))}
-  },'accent'))
+      if(webMode){
+        const file=await fetchDirectMedia(url,controller.signal,msg=>$('progress').textContent=msg)
+        browserDownloadURL=URL.createObjectURL(file);working=false
+        dialog('Tệp đã tải xong · lưu vào thiết bị',el('p',file.name+' · '+(file.size/1048576).toFixed(2)+' MiB'),
+          row(downloadLink(browserDownloadURL,file.name,'Lưu tệp'),
+            ...(file.type.startsWith('video/')?[btn('Mở để dựng',()=>upload(file))]:[]),
+            btn('Tải link khác',()=>directDownloadForm())))
+      }else{
+        const data=await perform('save_direct',{url})
+        savedMediaDialog(data,()=>directDownloadForm())
+        const item=data.files[0]
+        if(item.kind==='video')content.append(btn('Mở để dựng',async()=>{
+          try{
+            if(!replaceOK())return
+            progress('Mở video','Đang sao chép tư liệu đã tải…')
+            const meta=await perform('import_download',{folder:data.folder,file:item.file})
+            await mount({...meta,title:'Video đã tải',name:item.file,clips:[[0,meta.duration]],cues:[],target:'vi',voice:'none',original:100,dub:90,burn:true})
+            done()
+          }catch(e){working=false;savedMediaDialog(data,()=>directDownloadForm());toast(e.message)}
+        }))
+      }
+    }catch(e){working=false;directDownloadForm(url,e.message)}
+    finally{if(timer)clearTimeout(timer)}
+  },'accent','download')
+  input.onkeydown=e=>{if(e.key==='Enter')go.click()}
+  dialog('Tải ảnh / video từ URL trực tiếp',
+    el('p',webMode?'Chỉ tải URL tệp HTTPS công khai có CORS; tối đa 32 MiB/ảnh, 256 MiB/video. Với link bài Instagram hãy dùng công cụ Instagram bản PC.':'Chỉ tải URL tệp HTTPS công khai; tối đa 32 MiB/ảnh, 2 GiB/video. Không hỗ trợ trang xem, DRM hoặc vượt hạn chế truy cập.'),
+    input,go,el('small',error,'warning'),el('small','Chỉ lưu tư liệu bạn có quyền sử dụng.'))
 }
+$('downloadVideo').onclick=()=>{v.pause();directDownloadForm()}
+$('downloadVideo').title='Tải ảnh hoặc video từ URL tệp HTTPS.'
+function clearBrowserDownload(){if(browserDownloadURL){URL.revokeObjectURL(browserDownloadURL);browserDownloadURL=null}}
+modal.addEventListener('close',clearBrowserDownload)
+window.addEventListener('pagehide',clearBrowserDownload)
 $('apiSettings').onclick=async()=>{
   const status=await api('info')
   const link=el('a','Mở YouTube Studio để đăng thủ công');link.href='https://studio.youtube.com/';link.target='_blank';link.rel='noopener noreferrer'

@@ -176,3 +176,74 @@ async function renderBrowser(p,url,report){
     await audio.close()
   }
 }
+
+// GitHub Pages cannot fetch a social post's HTML. This path only downloads
+// public direct media URLs whose server explicitly permits browser access.
+function directMediaURL(raw){
+  let url
+  try{url=new URL(raw.trim())}catch{throw Error('Link không hợp lệ.')}
+  if(url.protocol!=='https:'||url.username||url.password||url.port)throw Error('Chỉ hỗ trợ URL HTTPS công khai.')
+  if(/(^|\.)(instagram\.com|tiktok\.com|youtube\.com|youtu\.be|facebook\.com|fb\.watch)$/.test(url.hostname))
+    throw Error('Đây là link trang xem/bài đăng, không phải link tệp trực tiếp. Instagram: dùng bản PC hoặc tải bằng chức năng chính thức của nền tảng.')
+  return url.href
+}
+function mediaSignature(bytes){
+  const text=(a,b)=>String.fromCharCode(...bytes.slice(a,b))
+  if(bytes[0]===255&&bytes[1]===216&&bytes[2]===255)return ['jpg','image/jpeg']
+  if(bytes[0]===137&&text(1,4)==='PNG'&&bytes[4]===13&&bytes[5]===10)return ['png','image/png']
+  if(text(0,4)==='RIFF'&&text(8,12)==='WEBP')return ['webp','image/webp']
+  if(text(4,8)==='ftyp')return text(8,12)==='qt  '?['mov','video/quicktime']:['mp4','video/mp4']
+  if(bytes[0]===26&&bytes[1]===69&&bytes[2]===223&&bytes[3]===163)return text(0,bytes.length).includes('webm')?['webm','video/webm']:['mkv','video/x-matroska']
+  if(text(0,4)==='RIFF'&&text(8,12)==='AVI ')return ['avi','video/x-msvideo']
+  if(text(0,3)==='FLV')return ['flv','video/x-flv']
+  throw Error('Không nhận được tệp ảnh/video hợp lệ.')
+}
+async function fetchDirectMedia(raw,signal,report){
+  const url=directMediaURL(raw)
+  let response
+  try{response=await fetch(url,{mode:'cors',credentials:'omit',referrerPolicy:'no-referrer',signal})}
+  catch(e){if(signal.aborted)throw Error('Đã hủy tải.');throw Error('Nguồn không cho phép trình duyệt tải (CORS), link hết hạn hoặc mất mạng. Dùng bản PC hoặc chức năng tải chính thức của nền tảng.')}
+  if(!response.ok)throw Error('Nguồn từ chối tải (HTTP '+response.status+').')
+  const type=(response.headers.get('Content-Type')||'').split(';')[0].toLowerCase()
+  if(!/^(image\/|video\/|application\/octet-stream$)/.test(type))throw Error('Link trả về trang web hoặc định dạng không hỗ trợ.')
+  const cap=(type.startsWith('image/')?32:256)*1024*1024 // bound memory on mobile
+  const declared=Number(response.headers.get('Content-Length')||0)
+  if(declared>cap)throw Error('Tệp vượt giới hạn web ('+(cap/1024/1024)+' MiB). Dùng bản PC.')
+  const reader=response.body?.getReader()
+  if(!reader)throw Error('Trình duyệt không hỗ trợ tải theo luồng.')
+  let total=0,chunks=[]
+  try{
+    while(true){
+      const {done,value}=await reader.read()
+      if(done)break
+      total+=value.byteLength
+      if(total>cap)throw Error('Tệp vượt giới hạn bộ nhớ web.')
+      chunks.push(value);report('Đã nhận '+(total/1024/1024).toFixed(1)+' MiB'+(declared?' / '+(declared/1024/1024).toFixed(1)+' MiB':''))
+    }
+  }finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
+  if(signal.aborted)throw Error('Đã hủy tải.')
+  // Content-Length may describe encoded bytes, so compare only identity responses.
+  const encoding=response.headers.get('Content-Encoding')
+  if(!total||declared&&encoding==='identity'&&declared!==total)throw Error('Tệp trống hoặc tải bị gián đoạn.')
+  const blob=new Blob(chunks);chunks=[]
+  const [ext,mime]=mediaSignature(new Uint8Array(await blob.slice(0,4096).arrayBuffer()))
+  if(mime.startsWith('image/')&&total>32*1024*1024)throw Error('Ảnh vượt 32 MiB.')
+  const file=new File([blob],'Media-'+Date.now()+'.'+ext,{type:mime})
+  const objectURL=URL.createObjectURL(file)
+  let media
+  try{
+    if(mime.startsWith('image/')){
+      media=new Image();media.src=objectURL;await media.decode()
+      if(!media.naturalWidth||!media.naturalHeight)throw Error('Ảnh không hợp lệ.')
+    }else{
+      media=document.createElement('video');media.preload='metadata'
+      await browserStore.waitMedia(media,'loadedmetadata',()=>media.src=objectURL)
+      if(!media.videoWidth||!Number.isFinite(media.duration)||media.duration<=0||media.duration>86400)throw Error('Video không hợp lệ.')
+    }
+    if(signal.aborted)throw Error('Đã hủy tải.')
+    return file
+  }finally{
+    if(media){media.removeAttribute('src');if(media.load)media.load()}
+    URL.revokeObjectURL(objectURL)
+  }
+}
