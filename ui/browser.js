@@ -247,3 +247,68 @@ async function fetchDirectMedia(raw,signal,report){
     URL.revokeObjectURL(objectURL)
   }
 }
+
+// Cloud Instagram service: private access code, public Instagram posts only.
+// The URL is stored locally; the access code stays in the current tab session.
+const DEFAULT_MEDIA_BACKEND=''
+function cloudBackendURL(raw){
+  let u
+  try{u=new URL(raw.trim())}catch{throw Error('Nhập địa chỉ HTTPS của backend Render.')}
+  const localhost=['localhost','127.0.0.1'].includes(u.hostname)&&['localhost','127.0.0.1'].includes(location.hostname)
+  if(u.username||u.password||u.search||u.hash||u.pathname!=='/'||
+    !(u.protocol==='https:'&&u.hostname.endsWith('.onrender.com')&&!u.port||localhost&&u.protocol==='http:'))
+    throw Error('Chỉ dùng URL gốc HTTPS của backend Render.')
+  return u.origin
+}
+function cloudMediaConfig(){
+  try{return {base:localStorage.getItem('ved-media-backend')||DEFAULT_MEDIA_BACKEND,key:sessionStorage.getItem('ved-media-access')||''}}
+  catch{return {base:DEFAULT_MEDIA_BACKEND,key:''}}
+}
+function saveCloudMediaConfig(base,key){
+  try{localStorage.setItem('ved-media-backend',base);sessionStorage.setItem('ved-media-access',key)}catch{}
+}
+async function cloudRequest(base,path,key,body,signal){
+  const headers={}
+  if(key)headers.Authorization='Bearer '+key
+  if(body!==undefined)headers['Content-Type']='application/json'
+  let r
+  try{r=await fetch(base+path,{method:body===undefined?'GET':'POST',headers,body:body===undefined?undefined:JSON.stringify(body),
+    cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal})}
+  catch(e){if(signal?.aborted)throw Error('Đã hủy tải.');throw Error('Không kết nối được backend. Kiểm tra địa chỉ hoặc chờ Render khởi động lại.')}
+  let data
+  try{data=await r.json()}catch{throw Error('Backend chưa sẵn sàng hoặc trả về dữ liệu không hợp lệ. Thử lại sau khoảng một phút.')}
+  if(!r.ok)throw Error(data.error||'Backend trả lỗi HTTP '+r.status)
+  return data
+}
+function cloudPause(ms,signal){
+  return new Promise((resolve,reject)=>{
+    if(signal.aborted)return reject(Error('Đã hủy tải.'))
+    const abort=()=>{clearTimeout(timer);reject(Error('Đã hủy tải.'))}
+    const timer=setTimeout(()=>{signal.removeEventListener('abort',abort);resolve()},ms)
+    signal.addEventListener('abort',abort,{once:true})
+  })
+}
+async function cloudInstagram(base,key,url,signal,setId,report){
+  report('Đang kết nối backend (có thể mất khoảng một phút nếu máy chủ ngủ)…')
+  let health
+  for(let attempt=0;attempt<4;attempt++){
+    try{
+      health=await cloudRequest(base,'/healthz',null,undefined,signal)
+      if(health.ok===true&&health.service==='videoeditapp-media'&&health.version===1)break
+      throw Error('Đây không phải backend VideoEditApp.')
+    }catch(e){
+      if(signal.aborted||attempt===3||e.message==='Đây không phải backend VideoEditApp.')throw e
+      await cloudPause(15000,signal)
+    }
+  }
+  const started=await cloudRequest(base,'/api/instagram/start',key,{url},signal)
+  if(!/^[a-f0-9]{48}$/.test(started.id||''))throw Error('Backend trả mã tác vụ không hợp lệ.')
+  setId(started.id)
+  while(true){
+    const state=await cloudRequest(base,'/api/instagram/status/'+started.id,key,undefined,signal)
+    if(state.busy){report(state.status||'Đang tải ảnh/video…');await cloudPause(1000,signal);continue}
+    if(state.error)throw Error(state.error)
+    if(!state.value||!Array.isArray(state.value.files)||!state.value.files.length)throw Error('Backend không trả tệp hợp lệ.')
+    return {id:started.id,...state.value}
+  }
+}

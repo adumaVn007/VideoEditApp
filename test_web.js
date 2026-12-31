@@ -59,4 +59,26 @@ async function downloadChecks(){
   console.log('PASS: direct-media download adapter (mock network and decoder)')
 }
 web.AbortSignal=AbortSignal
-downloadChecks().catch(err=>{console.error(err);process.exitCode=1})
+async function cloudChecks(){
+  assert.equal(browserRun("cloudBackendURL('https://videoeditapp-test.onrender.com/')"),"https://videoeditapp-test.onrender.com")
+  assert.throws(()=>browserRun("cloudBackendURL('https://evil.example/')"),/Render/)
+  assert.throws(()=>browserRun("cloudBackendURL('https://videoeditapp-test.onrender.com/path')"),/Render/)
+  const id='a'.repeat(48),calls=[]
+  web.fetch=async(url,opts)=>{
+    calls.push([url,opts])
+    if(url.endsWith('/healthz'))return Response.json({ok:true,service:'videoeditapp-media',version:1})
+    if(url.endsWith('/start'))return Response.json({id,busy:true},{status:202})
+    if(url.endsWith('/status/'+id))return Response.json({busy:false,value:{files:[{file:'Instagram-01.jpg',kind:'image'},{file:'Instagram-02.mp4',kind:'video'}],archive:'Album.zip'}})
+    throw Error('Unexpected route')
+  }
+  const result=await browserRun("cloudInstagram('https://videoeditapp-test.onrender.com','fixture-key-only','https://instagram.com/p/TestPost/',new AbortController().signal,()=>{},()=>{})")
+  assert.equal(result.id,id);assert.equal(result.files.length,2)
+  assert.equal(calls[0][1].headers.Authorization,undefined)
+  assert.equal(calls[1][1].headers.Authorization,'Bearer fixture-key-only')
+  assert.equal(JSON.parse(calls[1][1].body).url,'https://instagram.com/p/TestPost/')
+  assert.equal(calls[2][1].headers.Authorization,'Bearer fixture-key-only')
+  web.fetch=async()=>Response.json({error:'Mã truy cập backend không hợp lệ.'},{status:403})
+  await assert.rejects(browserRun("cloudRequest('https://videoeditapp-test.onrender.com','/api/instagram/start','bad',{},new AbortController().signal)"),/Mã truy cập/)
+  console.log('PASS: cloud Instagram API adapter (mock network)')
+}
+downloadChecks().then(cloudChecks).catch(err=>{console.error(err);process.exitCode=1})

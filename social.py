@@ -302,7 +302,7 @@ def verify_image(data):
         raise ValueError("Không nhận được ảnh JPEG, PNG hoặc WebP.")
     # Decode from stdin, with an explicit image format and no network protocols.
     result = subprocess.run([ffmpeg(),"-hide_banner","-xerror","-protocol_whitelist","pipe",
-        "-f",fmt,"-i","pipe:0","-frames:v","1","-f","null","-"],
+        "-max_pixels","40000000","-f",fmt,"-i","pipe:0","-frames:v","1","-f","null","-"],
         input=data, capture_output=True,creationflags=FLAGS,timeout=20)
     dims = re.search(rb"Video:.*?\b(\d{1,5})x(\d{1,5})\b",result.stderr)
     if result.returncode or not dims:
@@ -346,18 +346,20 @@ def download_photos(link, folder):
     batch.rename(dest)
     return dict(folder=dest.name,photos=pending,failed=len(groups)-len(pending))
 
-def download_instagram(link,folder):
+def download_instagram(link,folder,*,max_total=None,max_video=None,max_variants=None):
     """Save original public photos and video files in their album order."""
     import shutil,zipfile
     from downloads import fetch_file,inspect_file
     link=link.strip()
+    remaining=max_total
     progress("Đang đọc nội dung Instagram công khai…")
     if valid_url(link,True):
         groups,videos,album={}, {},False
         def cdn(url):
             if not valid_url(url,True):raise ValueError("URL ngoài CDN Instagram.")
         target=folder/"direct"
-        fetch_file(link,target,cdn)
+        if max_total is None:fetch_file(link,target,cdn)
+        else:fetch_file(link,target,cdn,max_size=min(max_total,max_video or max_total))
         info=inspect_file(target)
         entries=[(1,target,info)]
     else:
@@ -366,25 +368,29 @@ def download_instagram(link,folder):
         order=sorted(set(groups)|set(videos))
         for i,index in enumerate(order,1):
             progress(f"Đang tải mục {i} / {len(order)}…")
+            if remaining is not None and remaining<=0:break
             if index in videos:
-                for url,_ in sorted(videos[index].items(),key=lambda v:-v[1])[:5]:
+                for url,_ in sorted(videos[index].items(),key=lambda v:-v[1])[:min(5,max_variants or 5)]:
                     target=folder/f"video-{index}"
                     try:
                         def cdn(url):
                             if not valid_url(url,True):raise ValueError("URL ngoài CDN Instagram.")
-                        fetch_file(url,target,cdn)
+                        if remaining is None:fetch_file(url,target,cdn)
+                        else:fetch_file(url,target,cdn,max_size=min(remaining,max_video or remaining))
                         info=inspect_file(target)
                         if info["kind"]!="video":raise ValueError("URL không chứa video.")
                         entries.append((index,target,info))
+                        if remaining is not None:remaining-=target.stat().st_size
                         break
                     except (OSError,ValueError,subprocess.TimeoutExpired):
                         target.unlink(missing_ok=True)
             else:
                 best=None
-                for url,area in sorted(groups[index].items(),key=lambda v:-v[1])[:20]:
+                for url,area in sorted(groups[index].items(),key=lambda v:-v[1])[:min(20,max_variants or 20)]:
                     if best and area and area<=best[0]:continue
                     try:
                         data=fetch(url,True)
+                        if remaining is not None and len(data)>remaining:continue
                         ext,w,h=verify_image(data)
                     except (OSError,ValueError,subprocess.TimeoutExpired):continue
                     if best is None or w*h>best[0]:best=(w*h,ext,w,h,data)
@@ -392,6 +398,7 @@ def download_instagram(link,folder):
                     _,ext,w,h,data=best
                     target=folder/f"image-{index}";target.write_bytes(data)
                     entries.append((index,target,dict(kind="image",ext=ext,width=w,height=h)))
+                    if remaining is not None:remaining-=len(data)
     if not entries:
         raise ValueError("Không tải được ảnh/video hợp lệ. Instagram có thể chỉ cung cấp ảnh bìa, yêu cầu đăng nhập hoặc đã giới hạn truy cập.")
     batch=folder/"files";batch.mkdir()

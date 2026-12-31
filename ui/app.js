@@ -445,7 +445,7 @@ $('suggest').onclick=()=>{
   $('query').focus();toast('Sửa lại gợi ý trước khi tìm. Từ khóa chưa được gửi đi.')
 }
 $('help').onclick=()=>{
-  if(webMode){const link=el('a','Tải bản PC từ GitHub');link.href='https://github.com/adumaVn007/VideoEditApp';link.target='_blank';link.rel='noopener noreferrer';return dialog('Hướng dẫn bản web',el('p','Nhập video từ máy, tua, tách/xóa đoạn, nhập hoặc sửa SRT, lưu và mở dự án trong cùng trình duyệt. Xuất WebM thử nghiệm tối đa 10 phút. Giữ tab hiển thị khi xuất.'),el('p','Dữ liệu chỉ lưu trên trình duyệt; hãy giữ tệp gốc. Tải URL tệp trực tiếp hỗ trợ nguồn cho phép CORS. Link bài Instagram, AI, MP4, WAV, OCR, ghép, xuất hàng loạt và Video hot cần bản PC.'),link)}
+  if(webMode){const link=el('a','Tải bản PC từ GitHub');link.href='https://github.com/adumaVn007/VideoEditApp';link.target='_blank';link.rel='noopener noreferrer';return dialog('Hướng dẫn bản web',el('p','Nhập video từ máy, tua, tách/xóa đoạn, nhập hoặc sửa SRT, lưu và mở dự án trong cùng trình duyệt. Xuất WebM thử nghiệm tối đa 10 phút. Giữ tab hiển thị khi xuất.'),el('p','Dữ liệu chỉ lưu trên trình duyệt; hãy giữ tệp gốc. Tải URL tệp trực tiếp hỗ trợ nguồn cho phép CORS. Link bài Instagram cần kết nối backend Render; AI, MP4, WAV, OCR, ghép, xuất hàng loạt và Video hot cần bản PC.'),link)}
   const ol=el('ol')
   for(const t of [
     'Nhập một video. Bấm vào timeline để tua. Tách hai đầu đoạn cần bỏ, chọn phần giữa rồi bấm Xóa đoạn. Ctrl+Z để hoàn tác.',
@@ -487,29 +487,27 @@ function row(...nodes){
 }
 function downloadLink(url,name,label){
   const a=el('a',label||'Lưu '+name,'file-download')
-  a.href=url;a.download=name;return a
+  a.href=url;a.download=name;a.referrerPolicy='no-referrer';a.rel='noreferrer';return a
 }
-function savedMediaDialog(data,again){
+function savedMediaDialog(data,again,online=null){
   working=false
   const list=el('div',undefined,'photos')
+  const fileURL=name=>online?online.base+'/api/instagram/file/'+online.id+'/'+encodeURIComponent(name):'downloads/'+data.folder+'/'+name
   for(const item of data.files){
     const name=item.file
     const detail=item.kind==='image'?item.width+' × '+item.height:(item.size||'Video')+' · '+fmt(item.duration)
-    list.append(row(el('span',name,'grow'),el('small',detail),downloadLink('downloads/'+data.folder+'/'+name,name,'Lưu')))
+    list.append(row(el('span',name,'grow'),el('small',detail),downloadLink(fileURL(name),name,'Lưu')))
   }
   const controls=row(
-    ...(data.archive?[downloadLink('downloads/'+data.folder+'/'+data.archive,data.archive,'Lưu tất cả (ZIP)')]:[]),
-    btn('Mở thư mục',()=>api('folder',{album:data.folder}),'','folder'),btn('Tải link khác',again))
-  dialog('Đã lưu '+data.files.length+' tệp',list,
+    ...(data.archive?[downloadLink(fileURL(data.archive),data.archive,'Lưu tất cả (ZIP)')]:[]),
+    ...(!online?[btn('Mở thư mục',()=>api('folder',{album:data.folder}),'','folder')]:[]),btn('Tải link khác',again))
+  dialog((online?'Đã chuẩn bị ':'Đã lưu ')+data.files.length+' tệp',list,
     el('small',data.failed?'Không tải được '+data.failed+' mục trong bài.':'Các tệp hợp lệ đã được lưu nguyên byte.'),
     ...(data.cover_only?[el('small','Trang có thể chỉ cung cấp ảnh bìa; chưa thể xác nhận đã đủ toàn bộ album.','warning')]:[]),
-    el('p',(info?.folder||'Exports')+' / '+data.folder),controls)
+    el('p',online?'Tệp tạm trên backend · hãy bấm Lưu trước khi hết hạn 10 phút.':(info?.folder||'Exports')+' / '+data.folder),controls)
 }
 function instagramForm(value='',error=''){
-  if(webMode){
-    const link=el('a','Tải bản PC từ GitHub');link.href='https://github.com/adumaVn007/VideoEditApp';link.target='_blank';link.rel='noopener noreferrer'
-    return dialog('Tải ảnh / video Instagram',el('p','GitHub Pages chỉ chạy giao diện. Link bài /p/…, /reel/… hoặc /share/… cần backend Python để đọc album công khai.'),el('p','Nếu có URL tệp ảnh/video trực tiếp cho phép CORS, sử dụng Tải tệp từ URL. Nếu không, tải bằng chức năng chính thức của Instagram rồi nhập tệp vào ứng dụng.'),row(btn('Tải tệp từ URL',()=>directDownloadForm()),link))
-  }
+  if(webMode)return onlineInstagramForm(value,error)
   const input=el('input');input.id='postLink';input.type='url';input.maxLength=8192
   input.placeholder='https://www.instagram.com/p/…';input.style.width='100%'
   input.setAttribute('aria-label','Link bài Instagram');input.value=value
@@ -524,6 +522,43 @@ function instagramForm(value='',error=''){
   },'accent','download')
   input.onkeydown=e=>{if(e.key==='Enter')submit.click()}
   dialog('Tải ảnh / video Instagram',el('p','Dán link bài công khai, Reel, link chia sẻ hoặc link tệp CDN. Lưu ảnh và video mà trang công khai cung cấp ở độ phân giải cao nhất tìm được.'),input,submit,message,el('small','Chỉ tải tư liệu có quyền sử dụng. Không hỗ trợ bài riêng tư, đăng nhập hoặc DRM.'))
+  input.focus()
+}
+function onlineInstagramForm(value='',error=''){
+  const cfg=cloudMediaConfig()
+  const endpoint=el('input');endpoint.type='url';endpoint.placeholder='https://…onrender.com';endpoint.value=cfg.base;endpoint.style.width='100%'
+  endpoint.setAttribute('aria-label','Địa chỉ backend Render')
+  const access=el('input');access.type='password';access.placeholder='Mã truy cập backend';access.value=cfg.key;access.autocomplete='off';access.style.width='100%'
+  access.setAttribute('aria-label','Mã truy cập backend')
+  endpoint.oninput=()=>{if(endpoint.value!==cfg.base)access.value=''}
+  const input=el('input');input.type='url';input.maxLength=2048;input.value=value;input.style.width='100%'
+  input.placeholder='https://www.instagram.com/p/…';input.setAttribute('aria-label','Link bài Instagram')
+  const settings=el('details');settings.open=!cfg.base||!cfg.key||!!error
+  settings.append(el('summary','Kết nối backend'),el('small','Địa chỉ dịch vụ Render và mã truy cập riêng (không phải mật khẩu Instagram).'),endpoint,access)
+  const message=el('small',error,'warning');message.setAttribute('role','status')
+  const submit=btn('Tải ảnh và video',async()=>{
+    if(working)return
+    let base,key,url
+    try{
+      base=cloudBackendURL(endpoint.value);key=access.value.trim();url=input.value.trim()
+      if(key.length<24)throw Error('Nhập mã truy cập backend (ít nhất 24 ký tự).')
+      const post=new URL(url)
+      if(post.protocol!=='https:'||!['instagram.com','www.instagram.com','m.instagram.com'].includes(post.hostname))throw Error('Dán link bài Instagram công khai.')
+    }catch(e){message.textContent=e.message;settings.open=!endpoint.value||!access.value;return}
+    saveCloudMediaConfig(base,key)
+    const controller=new AbortController();let job=null
+    const cancel=()=>{controller.abort();if(job)cloudRequest(base,'/api/instagram/cancel/'+job,key,{}).catch(()=>{})}
+    progress('Tải Instagram','Đang kết nối backend…',cancel)
+    const timer=setTimeout(cancel,360000)
+    try{
+      const data=await cloudInstagram(base,key,url,controller.signal,id=>{job=id},status=>$('progress').textContent=status)
+      savedMediaDialog(data,()=>onlineInstagramForm(),{base,id:job})
+    }catch(e){working=false;onlineInstagramForm(url,e.message)}
+    finally{clearTimeout(timer)}
+  },'accent','download')
+  input.onkeydown=e=>{if(e.key==='Enter')submit.click()}
+  dialog('Tải ảnh / video Instagram',el('p','Dán link Copy link của bài công khai hoặc Reel. Backend đọc những tệp Instagram công khai cung cấp và lưu về điện thoại.'),
+    input,settings,submit,message,el('small','Gói miễn phí: tổng 160 MiB/bài, video tối đa 128 MiB, tệp tạm giữ 10 phút. Không hỗ trợ đăng nhập, bài riêng tư hoặc DRM.'))
   input.focus()
 }
 $('instagram').onclick=()=>{v.pause();instagramForm()}

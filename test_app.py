@@ -309,6 +309,25 @@ class Tests(unittest.TestCase):
             self.assertEqual(z.read("Instagram-02.mp4"),video)
         with self.assertRaises(HTTPError):urlopen(self.url+"downloads/"+result["folder"]+"/../sample.mp4")
 
+    def test_instagram_cloud_budget(self):
+        import social
+        base="https://scontent.cdninstagram.com/"
+        raw=subprocess.check_output([self.ff,"-v","error","-f","lavfi","-i","testsrc2=size=160x120:rate=1:duration=1","-frames:v","1","-c:v","mjpeg","-f","image2pipe","-"])
+        page=('<script type="application/json">'+json.dumps({"code":"AlbumCode","carousel_media":[
+            {"display_url":base+"photo","dimensions":{"width":160,"height":120}},
+            {"media_type":2,"video_url":base+"video"}]})+'</script>').encode()
+        def get(url,image=False):return raw if image else page
+        caps=[]
+        def get_video(url,target,validator=None,max_size=None):
+            caps.append(max_size)
+            raise ValueError("Video exceeds budget")
+        with patch.object(social,"fetch",side_effect=get),patch("downloads.fetch_file",side_effect=get_video),tempfile.TemporaryDirectory(dir=media.ROOT) as tmp:
+            result=social.download_instagram("https://instagram.com/p/AlbumCode/",Path(tmp),max_total=len(raw)+100,max_video=300,max_variants=2)
+        self.assertEqual(caps,[100])
+        self.assertEqual(result["failed"],1)
+        self.assertEqual(len(result["files"]),1)
+        self.assertEqual(result["files"][0]["bytes"],len(raw))
+
     def test_reel_metadata_and_share_redirect(self):
         import social,io
         from email.message import Message

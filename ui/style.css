@@ -156,3 +156,8 @@ dialog audio{width:100%;margin:8px 0}
 .file-download{display:inline-flex;align-items:center;font-size:13px;font-weight:600;color:#a5c9ff;text-decoration:underline;padding:10px 5px;white-space:nowrap}
 .photos .row{flex-wrap:wrap}
 .photos .row small{width:auto;min-width:70px;text-align:left}
+
+#content details{border:1px solid var(--edge);padding:12px;border-radius:8px;margin:10px 0}
+#content details summary{cursor:pointer;color:#a5c9ff;margin-bottom:6px}
+#content details input{margin-top:8px}
+#content details small{display:block;line-height:1.4}

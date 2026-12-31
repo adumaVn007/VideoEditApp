@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: videoeditapp-media
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /healthz
+    autoDeployTrigger: commit
+    envVars:
+      - key: MEDIA_ACCESS_KEY
+        generateValue: true
